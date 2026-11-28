@@ -73,6 +73,10 @@ from the online link lane for the same reason.
   are owned here: each replaces the toolchain plugin's bundled build, test and
   lint commands for its ecosystem with the ones
   `.github/workflows/pr-require-checks.yml` runs.
+  `docs/conventions/comment-policy.yaml` lists the files the
+  `claude-code-plugins` comment lint skips here, each with its reason inline;
+  the posture and lint level come from `docs/conventions/comment-policy.org.yaml`,
+  synced from `standards`.
   `CLAUDE.md` is the agent-loaded entry point: it routes to this file rather
   than restating it, and carries only what no other file states.
   `AGENTS.md` holds the `## Code Review Rules` section the Codex pull-request
