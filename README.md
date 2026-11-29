@@ -52,8 +52,9 @@ from the online link lane for the same reason.
   `standards`. An edit made directly to a synced file survives only until the
   next sync commit overwrites it. The markdownlint, typos, gitleaks and
   editorconfig-checker lanes read `standards`' own configs at run time, so this
-  repository holds no copy of them. `.shellcheckrc` is a byte-identical copy of
-  the canonical file that nothing syncs or overwrites, so it drifts silently.
+  repository holds no copy of them. `.shellcheckrc` has the same directives as
+  the `standards` file plus the reasons for each optional check it leaves off;
+  nothing syncs it, so a `standards` directive change must be copied here.
 - **Agent config**: `.claude/settings.json` declares the `melodic-software`
   plugin marketplace and the SessionStart hook that runs `.claude/cloud-bootstrap.sh`, itself synced from
   [`standards`](https://github.com/melodic-software/standards)
