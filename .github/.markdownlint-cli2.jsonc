@@ -1,0 +1,7 @@
+{
+  "config": {
+    // reader: the pull request template is a PR body, which the body contract opens with its `Closes #<n>` line, not a title:
+    // https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json
+    "MD041": false
+  }
+}
