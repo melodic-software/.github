@@ -1,7 +1,11 @@
 {
-  "config": {
-    // reader: the pull request template is a PR body, which the body contract opens with its `Closes #<n>` line, not a title:
-    // https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json
-    "MD041": false
-  }
+  "overrides": [
+    {
+      // reader: the pull request template is a PR body, which the body contract opens with its `Closes #<n>` line:
+      // https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json
+      "filter": ["PULL_REQUEST_TEMPLATE.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
 }

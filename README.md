@@ -52,7 +52,9 @@ from the online link lane for the same reason.
   `standards`. An edit made directly to a synced file survives only until the
   next sync commit overwrites it. The markdownlint, typos, gitleaks and
   editorconfig-checker lanes read `standards`' own configs at run time, so this
-  repository holds no copy of them. `.shellcheckrc` has the same directives as
+  repository holds no copy of them. `.github/.markdownlint-cli2.jsonc` is not a
+  copy: it turns off MD041 (first line a title) for the PR template alone, which
+  opens with `Closes #` as the PR body contract requires. `.shellcheckrc` has the same directives as
   the `standards` file plus the reasons for each optional check it leaves off;
   nothing syncs it, so a `standards` directive change must be copied here.
 - **Agent config**: `.claude/settings.json` declares the `melodic-software`
