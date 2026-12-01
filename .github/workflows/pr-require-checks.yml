@@ -30,16 +30,15 @@ concurrency:
 # repo, then runs one remote action; `check-pr-sections` and
 # `check-issue-forms` are the local-script exceptions noted below.
 #
-# Adding a lane: a new job gates merges once its name appears in the `ci-status`
-# job's `needs:` list. Its `results:` input is derived from that list and needs
-# no edit. Adding the job without the `needs:` entry leaves it running but
-# ignored: `ci-status` stays green while it fails. Two lanes are local scripts
-# rather than remote actions, and both are deliberately left out of `needs:`:
-# they report drift but do not gate. `check-pr-sections` guards the PR-body
-# contract, itself advisory: it fetches the `check-contract` `run.sh` at the
-# ref `report-ci-status` uses and compares this repository's two PR-body mirrors
-# to the sections that gate reports. `check-issue-forms` compares the synced
-# issue forms to the synced issue-body contract.
+# Adding a lane: a new job gates merges once its name appears in the `ci-status` job's `needs:`
+# list. Its `results:` input is derived from that list and needs no edit. Adding the job without
+# the `needs:` entry leaves it running but ignored: `ci-status` stays green while it fails. A gating
+# lane is done when the `ci-status` job's `needs:` roster names it and a PR run shows `CI Status`
+# waiting on it. Two lanes are local scripts rather than remote actions, and both are deliberately
+# left out of `needs:`: they report drift but do not gate. `check-pr-sections` guards the PR-body
+# contract, itself advisory: it fetches the `check-contract` `run.sh` at the ref `report-ci-status`
+# uses and compares this repository's two PR-body mirrors to the sections that gate reports.
+# `check-issue-forms` compares the synced issue forms to the synced issue-body contract.
 jobs:
   markdownlint:
     name: markdownlint

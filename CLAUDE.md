@@ -24,12 +24,6 @@ runs lives in [`ci-workflows`](https://github.com/melodic-software/ci-workflows)
 `.github/workflows/` only calls at `@main`. `README.md` covers why the split falls
 where it does. Go there when a change fits none of the files already in this repo.
 
-## Adding or renaming a CI lane
-
-The wiring rule sits in `.github/workflows/pr-require-checks.yml`'s header comment, above `jobs:`.
-A gating lane is done when the `ci-status` job's `needs:` roster names it and
-a PR run shows `CI Status` waiting on it.
-
 ## Checks
 
 `bash .cursor/check.sh` runs every CI lane locally, with the tools `.cursor/install.sh`
@@ -37,7 +31,7 @@ pins, and exits non-zero when any gating lane fails.
 
 ## Opening a PR here
 
-[`.claude/rules/pr-body-contract.md`](.claude/rules/pr-body-contract.md) states the rule
-and what is gating versus advisory;
+[Filing PRs and issues](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md)
+states the rule and what is gating versus advisory;
 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) carries the layout
 and [`docs/conventions/source-control.yaml`](docs/conventions/source-control.yaml) the section list.
