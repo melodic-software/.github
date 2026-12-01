@@ -69,9 +69,9 @@ from the online link lane for the same reason.
   tracker binding each resolve an optional gitignored `*.local.*` overlay for
   per-operator deviations; the binding's overlay is
   `docs/conventions/work-items.local.yaml`.
-  `.claude/rules/pr-body-contract.md`, synced from `standards`, states the
-  pull-request body contract; `.claude/ai-slop.json` configures the AI-writing
-  audit for this repository.
+  `.claude/ai-slop.json` configures the AI-writing audit for this repository;
+  the pull-request body contract is `standards`'
+  [filing PRs and issues](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
   `docs/conventions/ecosystems/*.yaml` (bash, markdown, yaml, typescript, cross-cutting)
   are owned here: each replaces the toolchain plugin's bundled build, test and
   lint commands for its ecosystem with the ones
