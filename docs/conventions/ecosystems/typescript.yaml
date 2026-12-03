@@ -2,10 +2,10 @@ enabled: true
 globs: ["*.mjs", "*.js"]
 project-discovery: []
 build-cmd: null
-test-cmd: "node --test .github/scripts/pr-section-drift.test.mjs .github/scripts/issue-form-drift.test.mjs"
+test-cmd: "node --test .github/scripts/check-repo-rules.test.mjs .github/scripts/pr-section-drift.test.mjs .github/scripts/issue-form-drift.test.mjs"
 check-cmd: null
 fix-cmd: null
 code-fix-cmd: null
 install-hint: "Node.js 24 (node --test is built in); no npm install is needed"
 gates: []
-notes: "CI runs each test file in its own lane and both lanes are advisory, outside ci-status needs:; one call here runs both. CI's node is the ubuntu-latest image's, which this repository does not pin, so the record sets no tool-pin."
+notes: "CI runs each test file in its own lane (`check-repo-rules` is gating in `ci-status` `needs:`; `check-pr-sections` and `check-issue-forms` are advisory); one call here runs all three. CI's node is the ubuntu-latest image's, which this repository does not pin, so the record sets no tool-pin."

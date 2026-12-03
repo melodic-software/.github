@@ -103,6 +103,13 @@ lane_links() {
   git ls-files -z -- '*.md' | xargs -0 lychee --offline --no-progress --config "$std/lychee.toml"
 }
 
+lane_repo_rules() {
+  local rc=0
+  node --test .github/scripts/check-repo-rules.test.mjs || rc=1
+  node .github/scripts/check-repo-rules.mjs || rc=1
+  return "$rc"
+}
+
 lane_pr_section_drift() {
   local rc=0
   node --test .github/scripts/pr-section-drift.test.mjs || rc=1
@@ -126,6 +133,7 @@ run_lane actionlint actionlint -color
 run_lane jsonschema lane_jsonschema
 run_lane shellcheck lane_shellcheck
 run_lane check-line-endings lane_eol
+run_lane check-repo-rules lane_repo_rules
 
 heading check-pr-sections
 lane_pr_section_drift || printf '\033[33m! check-pr-sections (advisory)\033[0m\n' >&2
