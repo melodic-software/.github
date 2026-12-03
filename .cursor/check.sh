@@ -96,16 +96,9 @@ lane_eol() {
 }
 
 lane_gitleaks() {
-  local tmp f rc=0
-  tmp="$(mktemp -d)" || return 1
-  while IFS= read -r -d '' f; do
-    [[ -f "$f" ]] || continue
-    mkdir -p -- "$tmp/$(dirname -- "$f")" && cp -P -- "$f" "$tmp/$f" || rc=1
-  done < <(git ls-files -z)
-  if [[ "$rc" -eq 0 ]]; then
-    (cd -- "$tmp" && gitleaks dir --config "$std/.gitleaks.toml" --no-banner .) || rc=1
-  fi
-  rm -rf -- "${tmp:?}"
+  local rc=0
+  node --test .cursor/gitleaks-tracked.test.mjs || rc=1
+  bash .cursor/gitleaks-tracked.sh "$std/.gitleaks.toml" || rc=1
   return "$rc"
 }
 
