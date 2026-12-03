@@ -16,8 +16,9 @@ from the online link lane for the same reason.
 ## What's here
 
 - **Policies**: `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`,
-  `SECURITY.md`, and `SUPPORT.md`. A repository that ships its own copy
-  overrides the default; everything else inherits these.
+  `LICENSE`, `README.md`, `SECURITY.md`, and `SUPPORT.md`. A repository that
+  ships its own copy overrides the default; everything else inherits these
+  (except `README.md`, which documents this repository).
 - **Templates**: `.github/ISSUE_TEMPLATE/` (bug report, feature request, task,
   agent-ready work item, and the chooser config that disables blank issues) and
   `.github/PULL_REQUEST_TEMPLATE.md`. The four forms are generated in
@@ -40,12 +41,15 @@ from the online link lane for the same reason.
   ref `.github/workflows/pr-require-checks.yml` uses.
   The `check-issue-forms` lane (`.github/scripts/issue-form-drift.mjs` and its
   tests) compares the issue forms to the synced contract.
+  The gating `check-repo-rules` lane (`.github/scripts/check-repo-rules.mjs` and
+  its tests) enforces `# vX.Y.Z` tag comments on SHA-pinned actions and verifies
+  that every tracked file is covered by the inventory in this section.
   First-party `melodic-software/*` refs track `@main`; `.github/dependabot.yml`
   keeps the hash-pinned vendor and third-party actions current.
-  - Give every hash pin a `# vX.Y.Z` tag comment. Standards'
-    pin-comment convention also permits a short-sha-and-date fallback, but
-    Dependabot reads the current version out of that comment, so the fallback
-    form leaves an action silently un-updated.
+  - Give every hash pin a `# vX.Y.Z` tag comment (enforced by
+    `check-repo-rules`). Standards' pin-comment convention also permits a
+    short-sha-and-date fallback, but Dependabot reads the current version out of
+    that comment, so the fallback form leaves an action silently un-updated.
 - **Quality configs**: `.editorconfig` and `.gitattributes` are synced
   from [`standards`](https://github.com/melodic-software/standards);
   `.gitignore` is owned by this repository. Change a lint or hygiene rule in
@@ -64,7 +68,9 @@ from the online link lane for the same reason.
   It also denies Read on secret files (`.env*`, `secrets/`, keys).
   `docs/conventions/source-control.yaml` is the tracked team layer of the
   source-control convention (commit and PR-title pattern, required PR-body
-  sections, merge lane); the `tracker` key of `docs/conventions/work-items.yaml`
+  sections, merge lane), alongside the synced commit-convention record
+  `docs/conventions/source-control/commit-convention.yml`; the `tracker` key of
+  `docs/conventions/work-items.yaml`
   binds the work-items tracker provider. The source-control settings and the
   tracker binding each resolve an optional gitignored `*.local.*` overlay for
   per-operator deviations; the binding's overlay is
@@ -107,8 +113,10 @@ from the online link lane for the same reason.
   write outside the home directory, even when passwordless sudo is available.
   `.cursor/install-prefix.test.sh` locks that placement rule.
 
-The inventory above covers every tracked file, and no check enforces that. When
-a file is added or removed, update this section in the same change.
+The inventory above covers every tracked file, enforced by the
+`check-repo-rules` lane (`.github/scripts/check-repo-rules.mjs`) and
+`.cursor/check.sh`. When a file is added or removed, update this section in the
+same change.
 
 Editing a policy here changes it for every repository that has not overridden
 it, so treat these files as org-wide.

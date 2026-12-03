@@ -276,6 +276,21 @@ jobs:
       - name: Compare the issue forms to the contract
         run: node .github/scripts/issue-form-drift.mjs
 
+  check-repo-rules:
+    name: Check Repo Rules
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the repo-rules checker
+        run: node --test .github/scripts/check-repo-rules.test.mjs
+      - name: Check action pin comments and README inventory
+        run: node .github/scripts/check-repo-rules.mjs
+
   pr-audit-workflows:
     name: PR Audit Workflows
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
@@ -290,7 +305,7 @@ jobs:
   ci-status:
     name: CI Status
     if: always()
-    needs: [markdownlint, typos, editorconfig-checker, gitleaks, check-links, actionlint, jsonschema, shellcheck, check-line-endings, comment-lint, pr-audit-workflows]
+    needs: [markdownlint, typos, editorconfig-checker, gitleaks, check-links, actionlint, jsonschema, shellcheck, check-line-endings, comment-lint, check-repo-rules, pr-audit-workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
