@@ -80,6 +80,9 @@ from the online link lane for the same reason.
   `claude-code-plugins` comment lint skips here, each with its reason inline;
   the posture and lint level come from `docs/conventions/comment-policy.org.yaml`,
   synced from `standards`.
+  `docs/conventions/harness-config.yaml` is the team layer of the `harness-config`
+  plugin's settings: its `suppressions` record the audit findings this repository
+  keeps on purpose, each with its reason.
   `CLAUDE.md` is the agent-loaded entry point: it routes to this file rather
   than restating it, and carries only what no other file states.
   `AGENTS.md` holds the `## Code Review Rules` section the Codex pull-request
