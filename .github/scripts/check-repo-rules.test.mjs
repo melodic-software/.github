@@ -78,6 +78,24 @@ describe("checkReadmeInventory", () => {
     ]);
   });
 
+  it("ignores bare root wildcards and prose tokens in What's here", () => {
+    const readmeWithProseGlobs = [
+      "## What's here",
+      "",
+      "- `README.md`, denies `.env*`, allows optional `*.local.*` overlays, tracks `@main`",
+      "- `docs/conventions/ecosystems/*.yaml`",
+    ].join("\n");
+    assert.deepEqual(
+      checkReadmeInventory(readmeWithProseGlobs, [
+        "README.md",
+        "docs/conventions/ecosystems/bash.yaml",
+        ".env.example",
+        "foo.local.yaml",
+      ]),
+      [".env.example", "foo.local.yaml"],
+    );
+  });
+
   it("fails when README.md lacks the What's here heading", () => {
     const result = checkReadmeInventory("# .github\n\nNo inventory.\n", ["README.md"]);
     assert.equal(result.length, 1);

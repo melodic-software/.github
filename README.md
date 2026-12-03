@@ -16,9 +16,10 @@ from the online link lane for the same reason.
 ## What's here
 
 - **Policies**: `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`,
-  `LICENSE`, `README.md`, `SECURITY.md`, and `SUPPORT.md`. A repository that
-  ships its own copy overrides the default; everything else inherits these
-  (except `README.md`, which documents this repository).
+  `SECURITY.md`, and `SUPPORT.md`. A repository that ships its own copy
+  overrides the default; everything else inherits these. `LICENSE` and
+  `README.md` apply to this repository only (GitHub does not inherit default
+  `LICENSE` files org-wide).
 - **Templates**: `.github/ISSUE_TEMPLATE/` (bug report, feature request, task,
   agent-ready work item, and the chooser config that disables blank issues) and
   `.github/PULL_REQUEST_TEMPLATE.md`. The four forms are generated in
@@ -65,14 +66,14 @@ from the online link lane for the same reason.
   plugin marketplace and the SessionStart hook that runs `.claude/cloud-bootstrap.sh`, itself synced from
   [`standards`](https://github.com/melodic-software/standards)
   and extended per-repo by an optional `.claude/cloud-bootstrap.local.sh`.
-  It also denies Read on secret files (`.env*`, `secrets/`, keys).
+  It also denies Read on secret files (env files, secrets directories, and private keys).
   `docs/conventions/source-control.yaml` is the tracked team layer of the
   source-control convention (commit and PR-title pattern, required PR-body
   sections, merge lane), alongside the synced commit-convention record
   `docs/conventions/source-control/commit-convention.yml`; the `tracker` key of
   `docs/conventions/work-items.yaml`
   binds the work-items tracker provider. The source-control settings and the
-  tracker binding each resolve an optional gitignored `*.local.*` overlay for
+  tracker binding each resolve an optional gitignored local overlay for
   per-operator deviations; the binding's overlay is
   `docs/conventions/work-items.local.yaml`.
   `.claude/ai-slop.json` configures the AI-writing audit for this repository;

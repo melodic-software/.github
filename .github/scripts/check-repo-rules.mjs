@@ -80,6 +80,13 @@ export function extractInventorySection(readmeText) {
   return section.join("\n");
 }
 
+function isInventoryToken(token) {
+  if (!token || /\s/.test(token)) return false;
+  if (token.startsWith("#") || token.startsWith("@") || token.startsWith("-")) return false;
+  if ((token.includes("*") || token.includes("?")) && !token.includes("/")) return false;
+  return true;
+}
+
 /**
  * Parse inline backticked path/directory/glob entries from a Markdown section.
  * @param {string} sectionText
@@ -96,7 +103,7 @@ export function parseInventoryEntries(sectionText) {
     if (inFence) continue;
     for (const match of line.matchAll(/`([^`\n]+)`/g)) {
       const token = match[1].trim();
-      if (token) entries.push(token);
+      if (isInventoryToken(token)) entries.push(token);
     }
   }
   return entries;
