@@ -95,6 +95,20 @@ lane_eol() {
   echo "index EOL clean"
 }
 
+lane_gitleaks() {
+  local tmp f rc=0
+  tmp="$(mktemp -d)" || return 1
+  while IFS= read -r -d '' f; do
+    [[ -f "$f" ]] || continue
+    mkdir -p -- "$tmp/$(dirname -- "$f")" && cp -P -- "$f" "$tmp/$f" || rc=1
+  done < <(git ls-files -z)
+  if [[ "$rc" -eq 0 ]]; then
+    (cd -- "$tmp" && gitleaks dir --config "$std/.gitleaks.toml" --no-banner .) || rc=1
+  fi
+  rm -rf -- "${tmp:?}"
+  return "$rc"
+}
+
 lane_markdown() {
   git ls-files -z -- '*.md' | xargs -0 markdownlint-cli2 --config "$std/.markdownlint-cli2.jsonc"
 }
@@ -127,7 +141,7 @@ lane_issue_form_drift() {
 run_lane markdownlint lane_markdown
 run_lane typos lane_typos
 run_lane editorconfig-checker ec -config "$std/.editorconfig-checker.json"
-run_lane gitleaks gitleaks dir --config "$std/.gitleaks.toml" --no-banner .
+run_lane gitleaks lane_gitleaks
 run_lane check-links lane_links
 run_lane actionlint actionlint -color
 run_lane jsonschema lane_jsonschema
