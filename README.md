@@ -113,6 +113,9 @@ from the online link lane for the same reason.
   A direct run of `.cursor/install.sh` installs into `~/.local/bin` and does not
   write outside the home directory, even when passwordless sudo is available.
   `.cursor/install-prefix.test.sh` locks that placement rule.
+  The gitleaks lane runs `.cursor/gitleaks-tracked.sh`, which scans only tracked
+  files, as CI's fresh checkout does; `.cursor/gitleaks-tracked.test.mjs` locks
+  that and skips when gitleaks is not installed.
 
 The inventory above covers every tracked file, enforced by the
 `check-repo-rules` lane (`.github/scripts/check-repo-rules.mjs`) and

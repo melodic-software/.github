@@ -95,6 +95,13 @@ lane_eol() {
   echo "index EOL clean"
 }
 
+lane_gitleaks() {
+  local rc=0
+  node --test .cursor/gitleaks-tracked.test.mjs || rc=1
+  bash .cursor/gitleaks-tracked.sh "$std/.gitleaks.toml" || rc=1
+  return "$rc"
+}
+
 lane_markdown() {
   git ls-files -z -- '*.md' | xargs -0 markdownlint-cli2 --config "$std/.markdownlint-cli2.jsonc"
 }
@@ -127,7 +134,7 @@ lane_issue_form_drift() {
 run_lane markdownlint lane_markdown
 run_lane typos lane_typos
 run_lane editorconfig-checker ec -config "$std/.editorconfig-checker.json"
-run_lane gitleaks gitleaks dir --config "$std/.gitleaks.toml" --no-banner .
+run_lane gitleaks lane_gitleaks
 run_lane check-links lane_links
 run_lane actionlint actionlint -color
 run_lane jsonschema lane_jsonschema
