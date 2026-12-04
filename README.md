@@ -29,7 +29,9 @@ from the online link lane for the same reason.
   there, never a form here. `config.yml` is this repository's own.
 - **Profile**: `profile/README.md` renders as the organization's public profile
   page. Other repositories do not inherit it.
-- **This repository's own CI**: `.github/workflows/` and `.github/scripts/`.
+- **This repository's own CI**: `.factory.json`, `.github/workflows/`, and `.github/scripts/`.
+  `.factory.json` configures the unified `factory-pr-pipeline.yml` workflow from
+  [`ci-workflows`](https://github.com/melodic-software/ci-workflows).
   `pr-require-checks.yml` runs the lint and hygiene lanes, at `@main`, from
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows) and
   aggregates them into the single `CI Status` check the org ruleset requires.
