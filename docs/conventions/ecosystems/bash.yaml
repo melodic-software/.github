@@ -2,13 +2,10 @@ enabled: true
 globs: ["*.sh", "*.bash"]
 project-discovery: []
 build-cmd: null
-test-cmd: null
-check-cmd: 'shellcheck --rcfile="$REPO_ROOT/.shellcheckrc" <files>'
+test-cmd: "bash .cursor/install-prefix.test.sh"
+check-cmd: 'shellcheck --rcfile "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.shellcheckrc" <files>'
 fix-cmd: "shfmt -w <files>"
 code-fix-cmd: null
 opt-in: "shellcheck always applies to shell files"
 install-hint: "winget install ShellCheck.ShellCheck mvdan.shfmt | brew install shellcheck shfmt"
-tool-pin:
-  shellcheck: "0.11.0"
 gates: []
-notes: "CI runs no shell tests: .cursor/install-prefix.test.sh exists but no CI lane or hook runs it, so test-cmd is null. No CI lane runs shfmt; fix-cmd follows the shfmt style .editorconfig declares for shell files and can reformat lines beyond the change. Shell embedded in workflow run: blocks is linted by actionlint (yaml.yaml), not here."

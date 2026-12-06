@@ -1,17 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { checkActionPinComments, checkReadmeInventory } from "./check-repo-rules.mjs";
+import {
+  ADVISORY_JOBS,
+  OPTIONAL_UNTRACKED_PATHS,
+  PRIVATE_UNLINKED_REPOS,
+  checkActionPinComments,
+  checkCiStatusNeeds,
+  checkReadmeInventory,
+  checkTrackedTestsExecuted,
+  checkUnlinkedPrivateRepos,
+} from "./check-repo-rules.mjs";
 
 const VALID_SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 
 describe("checkActionPinComments", () => {
-  it("accepts SHA-pinned actions with # vX.Y.Z comments and melodic-software/*@main refs", () => {
+  it("accepts SHA-pinned actions with # vX.Y.Z comments, tag pins, and melodic-software/*@main refs", () => {
     const workflow = [
       "jobs:",
       "  lint:",
       "    steps:",
       `      - uses: actions/checkout@${VALID_SHA} # v7.0.1`,
+      "      - uses: actions/checkout@v7",
       "      - uses: melodic-software/ci-workflows/.github/actions/actionlint@main",
       "      - uses: ./local-action",
       "      # uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -19,13 +29,14 @@ describe("checkActionPinComments", () => {
     assert.deepEqual(checkActionPinComments({ ".github/workflows/ci.yml": workflow }), []);
   });
 
-  it("rejects SHA-pinned actions without a tag comment", () => {
+  it("rejects SHA-pinned actions without a tag comment and explains Dependabot reads it", () => {
     const workflow = ["steps:", `  - uses: actions/checkout@${VALID_SHA}`].join("\n");
     const errors = checkActionPinComments({ ".github/workflows/ci.yml": workflow });
     assert.equal(errors.length, 1);
     assert.equal(errors[0].file, ".github/workflows/ci.yml");
     assert.equal(errors[0].line, 2);
     assert.match(errors[0].message, /# vX\.Y\.Z/);
+    assert.match(errors[0].message, /Dependabot/);
   });
 
   it("rejects short-sha-and-date fallback and major-only comments", () => {
@@ -40,6 +51,161 @@ describe("checkActionPinComments", () => {
       errors.map((e) => e.line),
       [2, 3],
     );
+  });
+});
+
+describe("checkCiStatusNeeds", () => {
+  it("passes when every non-advisory job is in ci-status.needs (flow list) and results aggregates needs", () => {
+    const workflow = [
+      "name: PR Require Checks",
+      "jobs:",
+      "  markdownlint:",
+      "    runs-on: ubuntu-latest",
+      "  shellcheck:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - run: |",
+      "          not-a-job:",
+      "            echo hi",
+      "  check-pr-sections:",
+      "    runs-on: ubuntu-latest",
+      "  check-issue-forms:",
+      "    runs-on: ubuntu-latest",
+      "  ci-status:",
+      "    needs: [markdownlint, shellcheck]",
+      "    steps:",
+      "      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main",
+      "        with:",
+      "          results: ${{ join(needs.*.result, ' ') }}",
+    ].join("\n");
+    assert.deepEqual(checkCiStatusNeeds(workflow), []);
+    assert.deepEqual([...ADVISORY_JOBS].sort(), ["check-issue-forms", "check-pr-sections"]);
+  });
+
+  it("passes with block-sequence needs", () => {
+    const workflow = [
+      "jobs:",
+      "  lint:",
+      "    runs-on: ubuntu-latest",
+      "  test:",
+      "    runs-on: ubuntu-latest",
+      "  ci-status:",
+      "    needs:",
+      "      - lint",
+      "      - test",
+      "    steps:",
+      "      - with:",
+      "          results: ${{ join(needs.*.result, ' ') }}",
+    ].join("\n");
+    assert.deepEqual(checkCiStatusNeeds(workflow, new Set()), []);
+  });
+
+  it("fails when a non-advisory job is missing from ci-status.needs", () => {
+    const workflow = [
+      "jobs:",
+      "  lint:",
+      "    runs-on: ubuntu-latest",
+      "  forgotten-lane:",
+      "    runs-on: ubuntu-latest",
+      "  ci-status:",
+      "    needs: [lint]",
+      "    steps:",
+      "      - with:",
+      "          results: ${{ join(needs.*.result, ' ') }}",
+    ].join("\n");
+    const errors = checkCiStatusNeeds(workflow);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].line, 4);
+    assert.match(errors[0].message, /forgotten-lane/);
+  });
+
+  it("fails on duplicate or unknown job IDs in ci-status.needs", () => {
+    const workflow = [
+      "jobs:",
+      "  lint:",
+      "    runs-on: ubuntu-latest",
+      "  ci-status:",
+      "    needs: [lint, lint, ghost-lane]",
+      "    steps:",
+      "      - with:",
+      "          results: ${{ join(needs.*.result, ' ') }}",
+    ].join("\n");
+    const errors = checkCiStatusNeeds(workflow);
+    assert.equal(errors.length, 2);
+    assert.ok(errors.some((e) => /duplicate.*lint/i.test(e.message)));
+    assert.ok(errors.some((e) => /unknown.*ghost-lane/i.test(e.message)));
+  });
+
+  it("fails when ci-status results does not contain join(needs.*.result, ' ')", () => {
+    const workflow = [
+      "jobs:",
+      "  lint:",
+      "    runs-on: ubuntu-latest",
+      "  ci-status:",
+      "    needs: [lint]",
+      "    steps:",
+      "      - with:",
+      "          results: ${{ needs.lint.result }}",
+    ].join("\n");
+    const errors = checkCiStatusNeeds(workflow);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].line, 8);
+    assert.match(errors[0].message, /join\(needs\.\*\.result, ' '\)/);
+  });
+
+  it("fails when ci-status job is missing", () => {
+    const workflow = ["jobs:", "  lint:", "    runs-on: ubuntu-latest"].join("\n");
+    const errors = checkCiStatusNeeds(workflow);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /ci-status/);
+  });
+});
+
+describe("checkUnlinkedPrivateRepos", () => {
+  it("passes on unlinked repo names, public org URLs, and fenced code blocks", () => {
+    const files = {
+      "README.md": [
+        "Settings live in `github-iac` (unlinked on purpose).",
+        "Rules live in [`standards`](https://github.com/melodic-software/standards).",
+        "Not a match: https://github.com/melodic-software/github-iac-public",
+        "```markdown",
+        "https://github.com/melodic-software/github-iac",
+        "```",
+      ].join("\n"),
+    };
+    assert.deepEqual(checkUnlinkedPrivateRepos(files), []);
+    assert.deepEqual(PRIVATE_UNLINKED_REPOS, ["github-iac"]);
+  });
+
+  it("fails on markdown links and bare URLs to private repos (case-insensitive)", () => {
+    const files = {
+      "README.md": [
+        "See [`github-iac`](https://github.com/melodic-software/github-iac).",
+        "File: https://github.com/melodic-software/github-iac/blob/main/index.ts",
+      ].join("\n"),
+      "CLAUDE.md": "Bare upper: HTTPS://GITHUB.COM/MELODIC-SOFTWARE/GITHUB-IAC#rules\n",
+    };
+    const errors = checkUnlinkedPrivateRepos(files);
+    assert.equal(errors.length, 3);
+    assert.deepEqual(
+      errors.map((e) => ({ file: e.file, line: e.line })),
+      [
+        { file: "README.md", line: 1 },
+        { file: "README.md", line: 2 },
+        { file: "CLAUDE.md", line: 1 },
+      ],
+    );
+    assert.match(errors[0].message, /github-iac/);
+  });
+
+  it("respects custom privateRepos parameter", () => {
+    const errors = checkUnlinkedPrivateRepos(
+      { "docs/a.md": "https://github.com/melodic-software/secret-ops" },
+      ["secret-ops"],
+    );
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].file, "docs/a.md");
+    assert.equal(errors[0].line, 1);
   });
 });
 
@@ -58,20 +224,21 @@ describe("checkReadmeInventory", () => {
     "- `ignored-outside-section.md`",
   ].join("\n");
 
+  const sampleTracked = [
+    "README.md",
+    "LICENSE",
+    "CODE_OF_CONDUCT.md",
+    ".github/workflows/pr-require-checks.yml",
+    ".github/scripts/check-repo-rules.mjs",
+    "docs/conventions/ecosystems/bash.yaml",
+  ];
+
   it("passes when every tracked file is covered directly, by directory, or by glob", () => {
-    const tracked = [
-      "README.md",
-      "LICENSE",
-      "CODE_OF_CONDUCT.md",
-      ".github/workflows/pr-require-checks.yml",
-      ".github/scripts/check-repo-rules.mjs",
-      "docs/conventions/ecosystems/bash.yaml",
-    ];
-    assert.deepEqual(checkReadmeInventory(sampleReadme, tracked), []);
+    assert.deepEqual(checkReadmeInventory(sampleReadme, sampleTracked), []);
   });
 
   it("fails when a tracked file is not covered in What's here", () => {
-    const tracked = ["README.md", "NEW_FILE.md", "ignored-outside-section.md"];
+    const tracked = [...sampleTracked, "NEW_FILE.md", "ignored-outside-section.md"];
     assert.deepEqual(checkReadmeInventory(sampleReadme, tracked), [
       "NEW_FILE.md",
       "ignored-outside-section.md",
@@ -96,9 +263,102 @@ describe("checkReadmeInventory", () => {
     );
   });
 
+  it("ignores non-path code tokens, external links, and optional untracked overlays", () => {
+    const readmeWithNonPathTokens = [
+      "## What's here",
+      "",
+      "- `README.md`, `LICENSE`, `.github/workflows/`, `.github/ISSUE_TEMPLATE/`",
+      "- `pr-require-checks.yml`, `config.yml`, `CI Status`, `check-contract`, `check-repo-rules`",
+      "- `melodic-software/*`, `standards`, `ci-workflows`, `github-iac`, `MD041`, `Closes #`",
+      "- `tracker`, `suppressions`, `remotes:`, `lefthook install`, `install`, `MELODIC_HYGIENE_SYSTEM=1`",
+      "- `/usr/local/bin`, `~/.local/bin`, `ci-status`, `check-pr-sections`, `check-issue-forms`",
+      "- [`components/code-review-rules/`](https://github.com/melodic-software/standards/blob/main/components/code-review-rules/README.md)",
+      "- Optional `.claude/cloud-bootstrap.local.sh` and `docs/conventions/work-items.local.yaml`",
+      "- External (`lefthook-remote.yml`)",
+    ].join("\n");
+    const tracked = [
+      "README.md",
+      "LICENSE",
+      ".github/workflows/pr-require-checks.yml",
+      ".github/ISSUE_TEMPLATE/config.yml",
+    ];
+    assert.deepEqual(checkReadmeInventory(readmeWithNonPathTokens, tracked), []);
+    assert.deepEqual([...OPTIONAL_UNTRACKED_PATHS].sort(), [
+      ".claude/cloud-bootstrap.local.sh",
+      "docs/conventions/work-items.local.yaml",
+    ]);
+  });
+
+  it("fails on stale exact paths, dotfiles, directory prefixes, and globs", () => {
+    const staleReadme = [
+      "## What's here",
+      "",
+      "- `README.md`, `LICENSE`, `.shellcheckrc`, `.claude/ai-slop.json`, `DELETED.md`",
+      "- `old-dir/`, `docs/old/*.yaml`",
+    ].join("\n");
+    const errors = checkReadmeInventory(staleReadme, ["README.md"]);
+    assert.equal(errors.length, 6);
+    for (const stale of [
+      "LICENSE",
+      ".shellcheckrc",
+      ".claude/ai-slop.json",
+      "DELETED.md",
+      "old-dir/",
+      "docs/old/*.yaml",
+    ]) {
+      assert.ok(
+        errors.some((msg) => msg.includes(stale)),
+        `expected stale error for ${stale}, got ${JSON.stringify(errors)}`,
+      );
+    }
+  });
+
   it("fails when README.md lacks the What's here heading", () => {
     const result = checkReadmeInventory("# .github\n\nNo inventory.\n", ["README.md"]);
     assert.equal(result.length, 1);
     assert.match(result[0], /missing "## What's here"/);
+  });
+});
+
+describe("checkTrackedTestsExecuted", () => {
+  it("passes when every tracked *.test.mjs and *.test.sh is referenced in the workflow", () => {
+    const tracked = [
+      "README.md",
+      ".github/scripts/check-repo-rules.test.mjs",
+      ".cursor/gitleaks-tracked.test.mjs",
+      ".cursor/install-prefix.test.sh",
+    ];
+    const workflow = [
+      "jobs:",
+      "  shellcheck:",
+      "    steps:",
+      "      - run: bash .cursor/install-prefix.test.sh",
+      "  check-repo-rules:",
+      "    steps:",
+      "      - run: node --test .github/scripts/check-repo-rules.test.mjs .cursor/gitleaks-tracked.test.mjs",
+    ].join("\n");
+    assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), []);
+  });
+
+  it("fails when a tracked test file is missing or only commented out", () => {
+    const tracked = [
+      ".github/scripts/check-repo-rules.test.mjs",
+      ".cursor/install-prefix.test.sh",
+      ".cursor/gitleaks-tracked.test.mjs",
+      ".cursor/foo.test.mjs",
+    ];
+    const workflow = [
+      "jobs:",
+      "  test:",
+      "    steps:",
+      "      - run: node --test .github/scripts/check-repo-rules.test.mjs",
+      "      # - run: bash .cursor/install-prefix.test.sh",
+      "      - run: node --test .cursor/not-foo.test.mjs",
+    ].join("\n");
+    assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), [
+      ".cursor/install-prefix.test.sh",
+      ".cursor/gitleaks-tracked.test.mjs",
+      ".cursor/foo.test.mjs",
+    ]);
   });
 });
