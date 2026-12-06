@@ -241,9 +241,7 @@ jobs:
           persist-credentials: false
       - name: Test the drift checker
         run: node --test .github/scripts/pr-section-drift.test.mjs
-      - name: Compare local mirrors to the composite
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Compare source-control.yaml to PR template
         run: node .github/scripts/pr-section-drift.mjs
 
   check-issue-forms:
