@@ -1,6 +1,4 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/source-control/schemas/source-control.schema.json
-subject_pattern: Conventional Commits
-pr_title_pattern: "Same as `subject_pattern`."
 pr_body_required_sections:
   - Summary
   - Fix
@@ -8,3 +6,5 @@ pr_body_required_sections:
   - Related
 babysit_loop_merge: c3-autonomous
 standards_repository: melodic-software/standards
+org_settings_repo: melodic-software/github-iac
+review_lane_producer_repo: melodic-software/ci-workflows

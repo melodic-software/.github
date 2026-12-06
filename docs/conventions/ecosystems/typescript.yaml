@@ -2,7 +2,7 @@ enabled: true
 globs: ["*.mjs", "*.js"]
 project-discovery: []
 build-cmd: null
-test-cmd: "node --test .github/scripts/check-repo-rules.test.mjs .github/scripts/pr-section-drift.test.mjs .github/scripts/issue-form-drift.test.mjs"
+test-cmd: "node --test .github/scripts/check-repo-rules.test.mjs .github/scripts/pr-section-drift.test.mjs .github/scripts/issue-form-drift.test.mjs .cursor/gitleaks-tracked.test.mjs"
 check-cmd: null
 fix-cmd: null
 code-fix-cmd: null

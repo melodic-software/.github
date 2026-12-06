@@ -58,15 +58,30 @@ lane_jsonschema() {
 }
 
 lane_shellcheck() {
-  local files=() f
+  local files=() f rc=0
   while IFS= read -r -d '' f; do
     files+=("$f")
   done < <(git ls-files -z -- '*.sh' '*.bash')
   if [[ ${#files[@]} -eq 0 ]]; then
     echo "no tracked shell scripts to lint"
-    return 0
+  else
+    shellcheck --rcfile "$std/.shellcheckrc" "${files[@]}" || rc=1
   fi
-  shellcheck --rcfile .shellcheckrc "${files[@]}"
+  bash .cursor/install-prefix.test.sh || rc=1
+  return "$rc"
+}
+
+lane_editorconfig() {
+  local ec_bin
+  if command -v ec >/dev/null 2>&1; then
+    ec_bin=ec
+  elif command -v editorconfig-checker >/dev/null 2>&1; then
+    ec_bin=editorconfig-checker
+  else
+    echo "editorconfig-checker: neither ec nor editorconfig-checker found on PATH" >&2
+    return 1
+  fi
+  "$ec_bin" -config "$std/.editorconfig-checker.json"
 }
 
 # `git add --renormalize` reads the working tree (implies -u), so this renormalizes in a throwaway worktree:
@@ -133,7 +148,7 @@ lane_issue_form_drift() {
 
 run_lane markdownlint lane_markdown
 run_lane typos lane_typos
-run_lane editorconfig-checker ec -config "$std/.editorconfig-checker.json"
+run_lane editorconfig-checker lane_editorconfig
 run_lane gitleaks lane_gitleaks
 run_lane check-links lane_links
 run_lane actionlint actionlint -color

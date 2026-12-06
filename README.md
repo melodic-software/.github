@@ -61,9 +61,7 @@ from the online link lane for the same reason.
   editorconfig-checker lanes read `standards`' own configs at run time, so this
   repository holds no copy of them. `.github/.markdownlint-cli2.jsonc` is not a
   copy: it turns off MD041 (first line a title) for the PR template alone, which
-  opens with `Closes #` as the PR body contract requires. `.shellcheckrc` has the same directives as
-  the `standards` file plus the reasons for each optional check it leaves off;
-  nothing syncs it, so a `standards` directive change must be copied here.
+  opens with `Closes #` as the PR body contract requires.
 - **Agent config**: `.claude/settings.json` declares the `melodic-software`
   plugin marketplace and the SessionStart hook that runs `.claude/cloud-bootstrap.sh`, itself synced from
   [`standards`](https://github.com/melodic-software/standards)
@@ -78,8 +76,7 @@ from the online link lane for the same reason.
   tracker binding each resolve an optional gitignored local overlay for
   per-operator deviations; the binding's overlay is
   `docs/conventions/work-items.local.yaml`.
-  `.claude/ai-slop.json` configures the AI-writing audit for this repository;
-  the pull-request body contract is `standards`'
+  The pull-request body contract is `standards`'
   [filing PRs and issues](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md).
   `docs/conventions/ecosystems/*.yaml` (bash, markdown, yaml, typescript, cross-cutting)
   are owned here: each replaces the toolchain plugin's bundled build, test and
