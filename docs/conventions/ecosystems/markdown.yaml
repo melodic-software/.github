@@ -9,4 +9,3 @@ code-fix-cmd: null
 opt-in: "a melodic-software/standards checkout (STANDARDS_DIR, else under the ghq root) for .markdownlint-cli2.jsonc"
 install-hint: "npm i -g markdownlint-cli2@0.23.3 (the version CI runs) puts it on PATH"
 gates: []
-notes: "CI runs npx --yes markdownlint-cli2@0.23.3 over every **/*.md; this record runs the PATH binary over the changed files only, so it never downloads."

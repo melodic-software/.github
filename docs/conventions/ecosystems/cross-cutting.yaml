@@ -5,14 +5,11 @@ build-cmd: null
 test-cmd: null
 check-cmd: |
   rc=0
-  # The standards configs CI reads: STANDARDS_DIR names a standards checkout, else the ghq root (ghq.root, default ~/ghq)
   std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"
   typos --config "$std/_typos.toml" . || rc=1
   git ls-files | grep '^\.' | while IFS= read -r p; do if [ -f "$p" ]; then printf '%s\n' "$p"; fi; done | xargs typos --config "$std/_typos.toml" || rc=1
   bash .cursor/gitleaks-tracked.sh "$std/.gitleaks.toml" || rc=1
-  # editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)
   if [ -n "$EC_BIN" ]; then "$EC_BIN" -config "$std/.editorconfig-checker.json" || rc=1; else echo 'editorconfig-checker: no binary resolved (EC_BIN is empty)' >&2; rc=1; fi
-  # lychee-offline: on-disk link and anchor integrity, no network
   lychee --offline --no-progress --config "$std/lychee.toml" '**/*.md' '.claude/**/*.md' '.github/**/*.md' || rc=1
   test "$rc" -eq 0
 fix-cmd: null
@@ -24,4 +21,3 @@ install-hint: |
   editorconfig-checker: winget install EditorConfig-Checker.EditorConfig-Checker | brew install editorconfig-checker
   lychee: winget install lycheeverse.lychee | brew install lychee
 gates: []
-notes: "Lint-only: owned by /toolchain:lint. Pins are the composite defaults at v0.74.0 (actions/typos/action.yml:46, actions/gitleaks/action.yml:52 with scan.sh:136 for the dir-mode flags, actions/editorconfig-checker/action.yml:35, actions/lychee-offline/action.yml:22). .cursor/install.sh pins older versions of typos, editorconfig-checker, check-jsonschema and markdownlint-cli2, and rhysd/actionlint where CI installs the kjanat/actionlint fork; these pins follow CI. CI's check-line-endings lane (pr-require-checks.yml:222-233) re-stages the whole index with git add --renormalize, so it has no read-only local command here; bash .cursor/check.sh runs a safe copy of it."
