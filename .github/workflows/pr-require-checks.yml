@@ -85,6 +85,8 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           config: .gitleaks.toml
+      - name: Test tracked-only gitleaks scan
+        run: node --test .cursor/gitleaks-tracked.test.mjs
 
   check-links:
     name: Check Links
@@ -271,8 +273,6 @@ jobs:
           persist-credentials: false
       - name: Test the repo-rules checker
         run: node --test .github/scripts/check-repo-rules.test.mjs
-      - name: Test tracked-only gitleaks scan
-        run: node --test .cursor/gitleaks-tracked.test.mjs
       - name: Check repository rules
         run: node .github/scripts/check-repo-rules.mjs
 
