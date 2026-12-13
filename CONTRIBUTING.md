@@ -2,6 +2,8 @@
 
 A repository's own `CONTRIBUTING.md`, with project-specific details, overrides this org-wide default.
 
+Opening issues and pull requests in melodic-software repositories is currently limited to collaborators. Anyone else can reach us at <support@melodicsoftware.com>.
+
 ## Ground rules
 
 - Be respectful. All interaction is governed by our [Code of Conduct](CODE_OF_CONDUCT.md).
