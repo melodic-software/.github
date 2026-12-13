@@ -34,7 +34,9 @@ tooling we develop with.
 ## Getting involved
 
 - Browse the repositories above, and open an issue or pull request where you see
-  something to improve.
+  something to improve. Opening issues and pull requests in melodic-software
+  repositories is currently limited to collaborators; anyone else can reach us
+  at the contact address below.
 - Review our [Code of Conduct](https://github.com/melodic-software/.github/blob/main/CODE_OF_CONDUCT.md)
   and [contribution guidelines](https://github.com/melodic-software/.github/blob/main/CONTRIBUTING.md)
   before contributing.

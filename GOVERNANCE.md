@@ -5,7 +5,7 @@ A repository with different governance can ship its own `GOVERNANCE.md`, which o
 ## Roles
 
 - **Maintainers** own project direction, review and merge changes, and manage releases. melodic-software is currently maintained by [@kyle-sexton](https://github.com/kyle-sexton).
-- **Contributors** are anyone who opens an issue or pull request.
+- **Contributors** are anyone who opens an issue or pull request. Opening issues and pull requests in melodic-software repositories is currently limited to collaborators.
 
 ## Decision-making
 
