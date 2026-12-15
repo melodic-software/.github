@@ -6,7 +6,9 @@ on:
   pull_request:
     # A fork pull request is never contract-only: its token is read-only on `pull_request`, so it cannot record lane state:
     # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, ready_for_review, reopened, edited, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -23,120 +25,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  markdownlint:
-    name: markdownlint
+  run-checks:
+    name: Run Checks
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint Markdown
-        uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
-        with:
-          config: .markdownlint-cli2.jsonc
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+      runner: ubuntu-24.04
+      config-path: automation.json
+      timeout-minutes: 15
+      comment-lint: true
+      policy-ratchets: true
+      check-jsonschema: true
+      check-jsonschema-files: .github/dependabot.yml
+      check-jsonschema-builtin-schema: vendor.dependabot
+      markdown-extra-globs: .github/**/*.md
+      filters: |
+        actionlint:
+          .github/**
+        ast-grep:
+          .github/scripts/**
+          .cursor/**
+          **/*.js
+          **/*.mjs
+          **/*.ts
+        biome:
+          .github/scripts/**
+          .cursor/**
+          **/*.js
+          **/*.mjs
+          **/*.ts
+        check-jsonschema:
+          .github/dependabot.yml
+        comment-hygiene:
+          **/*
+        comment-lint:
+          .github/**
+          .cursor/**
+          .claude/**
+          docs/conventions/**
+          AGENTS.md
+          CLAUDE.md
+          **/*.sh
+          **/*.bash
+          **/*.mjs
+        editorconfig:
+          **/*
+        eol-renormalize:
+          **/*
+        exec-bit:
+          **/*
+        gitleaks:
+          **/*
+        lychee-offline:
+          **/*.md
+          .github/**/*.md
+        machine-specific-paths:
+          **/*
+        markdown:
+          **/*.md
+          .github/**/*.md
+          .github/.markdownlint-cli2.jsonc
+        max-file-lines:
+          **/*
+        policy-ratchets:
+          .github/**
+          automation.json
+          AGENTS.md
+          CLAUDE.md
+          **/*.md
+        shellcheck:
+          .claude/**
+          .cursor/**
+          **/*.sh
+          **/*.bash
+        typos:
+          **/*
 
-  typos:
-    name: Typos
+  validate-schemas:
+    name: Validate Schemas
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Spell-check
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          config: _typos.toml
-          # typos skips hidden files and directories by default, and almost every tracked path here is hidden:
-          # https://github.com/crate-ci/typos/blob/master/docs/reference.md
-          hidden: 'true'
-
-  editorconfig-checker:
-    name: EditorConfig Checker
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check editorconfig conformance
-        uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-        with:
-          config: .editorconfig-checker.json
-
-  gitleaks:
-    name: Gitleaks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Scan for secrets
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          config: .gitleaks.toml
-      - name: Test tracked-only gitleaks scan
-        run: node --test .cursor/gitleaks-tracked.test.mjs
-
-  check-links:
-    name: Check Links
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check links and anchors (offline)
-        uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-        with:
-          config: lychee.toml
-          # lychee skips hidden directories unless `--hidden` is set, so the default `**/*.md` misses `.claude/` and `.github/`:
-          # https://lychee.cli.rs/guides/cli/
-          globs: >-
-            **/*.md
-            .claude/**/*.md
-            .github/**/*.md
-
-  actionlint:
-    name: Actionlint
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint workflows
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-
-  jsonschema:
-    name: Jsonschema
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Validate dependabot.yml
+      - name: Validate automation config
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
-          builtin-schema: vendor.dependabot
-          files: .github/dependabot.yml
+          schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
+          files: automation.json
       - name: Validate workflows
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
@@ -153,23 +137,17 @@ jobs:
             if [[ "${form##*/}" == config.yml ]]; then
               continue
             fi
-            # The consuming action word-splits and re-globs whatever it receives,
-            # so a name carrying whitespace or a glob metacharacter would be
-            # mangled, and a bracket/star/question pattern that matches nothing
-            # is dropped outright, leaving that form unvalidated with this step
-            # still green. Refusing the name keeps that silent, which is the
-            # failure mode deriving this list exists to remove.
             if [[ "$form" == *[[:space:]*?[]* ]]; then
-              echo "::error::Issue-form path is unsafe for the consuming action's word-split and re-glob: $form"
+              echo "::error::Issue-form path is unsafe: $form"
               exit 1
             fi
             forms+=("$form")
           done
           if [[ ${#forms[@]} -eq 0 ]]; then
-            echo '::error::No issue forms (*.yml/*.yaml other than config.yml) found under .github/ISSUE_TEMPLATE/.'
+            echo '::error::No issue forms found under .github/ISSUE_TEMPLATE/.'
             exit 1
           fi
-          echo "files=${forms[*]}" >> "$GITHUB_OUTPUT"
+          echo "files=${forms[*]}" >>"$GITHUB_OUTPUT"
       - name: Validate issue forms
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
@@ -180,60 +158,29 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-      # No vendored builtin covers Claude Code settings, so this reaches the unpinned schemastore URL; swap to a builtin if one ships:
-      # https://check-jsonschema.readthedocs.io/en/stable/usage.html#builtin-schema
       - name: Validate Claude Code settings
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
           schemafile: https://json.schemastore.org/claude-code-settings.json
           files: .claude/settings.json
-
-  shellcheck:
-    name: Shellcheck
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate concurrency policy config
+        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
-          persist-credentials: false
-      - name: Lint shell scripts
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-      - name: Test Cursor install prefix
-        run: bash .cursor/install-prefix.test.sh
-
-  check-line-endings:
-    name: Check Line Endings
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          schemafile: https://raw.githubusercontent.com/melodic-software/standards/main/components/concurrency-policy/concurrency-policy.schema.json
+          files: .github/concurrency-policy.json
+      - name: Validate workflow naming config
+        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
-          persist-credentials: false
-      - name: Check index-level EOL drift
-        uses: melodic-software/ci-workflows/.github/actions/check-line-endings@main
-
-  comment-lint:
-    name: Comment Lint
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint the comments the change adds
-        uses: melodic-software/ci-workflows/.github/actions/check-comment-lint@main
+          schemafile: https://raw.githubusercontent.com/melodic-software/standards/main/components/github-actions-conventions/repository-config.schema.json
+          files: .github/naming-lint.json
 
   check-pr-sections:
     name: Check PR Sections
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,8 +194,10 @@ jobs:
   check-issue-forms:
     name: Check Issue Forms
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -262,41 +211,27 @@ jobs:
   check-repo-rules:
     name: Check Repo Rules
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install gitleaks for tracked-scan test
+        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+        with:
+          path: .cursor/gitleaks-tracked.sh
+      - name: Test tracked-only gitleaks scan
+        run: node --test .cursor/gitleaks-tracked.test.mjs
+      - name: Test cursor install prefix
+        run: bash .cursor/install-prefix.test.sh
       - name: Test the repo-rules checker
         run: node --test .github/scripts/check-repo-rules.test.mjs
       - name: Check repository rules
         run: node .github/scripts/check-repo-rules.mjs
-
-  factory-checks:
-    name: Factory Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-      pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/factory-checks.yml@main
-    with:
-      runner: ubuntu-24.04
-      timeout-minutes: 15
-      typos: false
-      gitleaks: false
-      editorconfig: false
-      markdown: false
-      shellcheck: false
-      actionlint: false
-      exec-bit: false
-      eol-renormalize: false
-      comment-lint: false
-      lychee-offline: false
-      filters: |
-        all:
-          **/*
 
   pr-audit-workflows:
     name: PR Audit Workflows
@@ -312,8 +247,8 @@ jobs:
   ci-status:
     name: CI Status
     if: always()
-    needs: [markdownlint, typos, editorconfig-checker, gitleaks, check-links, actionlint, jsonschema, shellcheck, check-line-endings, comment-lint, check-repo-rules, factory-checks, pr-audit-workflows]
-    runs-on: ubuntu-latest
+    needs: [run-checks, validate-schemas, check-repo-rules, pr-audit-workflows]
+    runs-on: ubuntu-slim
     timeout-minutes: 3
     permissions:
       actions: write
