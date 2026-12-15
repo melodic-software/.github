@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "exceptions": {
+    ".github/workflows/on-pull-request-review.yml": {
+      "reason": "delegated-job-level",
+      "justification": "Triggers on pull_request and workflow_dispatch; job-level concurrency scopes the review-pull-request job by github.event_name after trigger verification and head resolution."
+    }
+  }
+}

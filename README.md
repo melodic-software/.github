@@ -18,10 +18,11 @@ because it 404s outside the organization).
   [`standards`](https://github.com/melodic-software/standards) with
   `.github/standards/issue-body-contract/contract.json`; `config.yml` owned
   here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
-- **CI & scripts**: `.factory.json`, `.github/workflows/` (calls
+- **CI & scripts**: `automation.json`, `.github/workflows/` (calls
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows);
   `pr-automerge-dependabot-hosted.yml` and `pr-check-managed-files-hosted.yml`
-  synced from `standards`), `.github/scripts/`, and `.github/dependabot.yml`.
+  synced from `standards`), `.github/concurrency-policy.json`,
+  `.github/naming-lint.json`, `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
   `standards`), `.gitignore`, `.git-blame-ignore-revs`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from

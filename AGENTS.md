@@ -1,5 +1,7 @@
 # melodic-software/.github
 
+Automation checks, stages, and capabilities live in [`automation.json`](automation.json).
+
 ## Code Review Rules
 
 Each line names a rule CI does not enforce; the linked file states it in full.
