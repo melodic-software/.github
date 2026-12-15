@@ -2,6 +2,7 @@ name: On Pull Request Review
 
 on:
   pull_request:
+    branches: [main]
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_dispatch:
     inputs:
@@ -55,6 +56,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
           PR_NUMBER: ${{ inputs['pr-number'] }}
         run: |
           set -euo pipefail
@@ -62,7 +64,20 @@ jobs:
             echo "::error::pr-number must be a positive integer."
             exit 1
           fi
-          head_sha="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          pr_meta="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
+            --jq '.state, (.draft | tostring), (.base.ref // ""), ((.head.repo.id // "") | tostring), (.head.repo.full_name // ""), (.head.sha // "")')"
+          {
+            IFS= read -r pr_state
+            IFS= read -r pr_draft
+            IFS= read -r base_ref
+            IFS= read -r head_repo_id
+            IFS= read -r head_repo_full_name
+            IFS= read -r head_sha
+          } <<<"$pr_meta"
+          if [[ "$pr_state" != "open" || "$pr_draft" != "false" || "$base_ref" != "main" || "$head_repo_id" != "$GITHUB_REPOSITORY_ID" || "$head_repo_full_name" != "$GITHUB_REPOSITORY" ]]; then
+            echo "::error::Refusing dispatch for PR #${PR_NUMBER}: must be an open, non-draft, same-repo pull request targeting main."
+            exit 1
+          fi
           if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Failed to resolve 40-hex head SHA for PR #${PR_NUMBER}."
             exit 1
