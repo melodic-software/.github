@@ -3,7 +3,7 @@
   "exceptions": {
     ".github/workflows/on-pull-request-review.yml": {
       "reason": "delegated-job-level",
-      "justification": "Triggers on pull_request, pull_request_target, and workflow_dispatch; job-level concurrency scopes by github.event_name after the job eligibility filter so skipped cross-event triggers cannot cancel active runs."
+      "justification": "Triggers on pull_request and workflow_dispatch; job-level concurrency scopes the review-pull-request job by github.event_name after trigger verification and head resolution."
     }
   }
 }

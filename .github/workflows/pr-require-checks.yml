@@ -137,8 +137,10 @@ jobs:
             if [[ "${form##*/}" == config.yml ]]; then
               continue
             fi
+            # Refusing whitespace/glob metacharacters keeps forms from being dropped silently by check-jsonschema's word-split/re-glob:
+            # https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-jsonschema/run.sh#L34-L35
             if [[ "$form" == *[[:space:]*?[]* ]]; then
-              echo "::error::Issue-form path is unsafe: $form"
+              echo "::error::Issue-form path is unsafe for check-jsonschema word-split/re-glob: $form"
               exit 1
             fi
             forms+=("$form")
