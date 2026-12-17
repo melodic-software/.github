@@ -35,54 +35,31 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
 
   resolve-pr-head:
     name: Resolve PR Head
     needs: [verify-trigger]
     if: >-
-      github.event_name == 'workflow_dispatch'
-      && github.ref == 'refs/heads/main'
-      && needs.verify-trigger.outputs.proceed == 'true'
+      ${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
-      contents: read
       pull-requests: read
     outputs:
+      proceed: ${{ steps.resolve.outputs.proceed }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
       head-sha: ${{ steps.resolve.outputs.head-sha }}
     steps:
-      - name: Resolve PR head SHA
+      - name: Evaluate review trigger and resolve head SHA
         id: resolve
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
-          PR_NUMBER: ${{ inputs['pr-number'] }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::pr-number must be a positive integer."
-            exit 1
-          fi
-          pr_meta="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
-            --jq '.state, (.draft | tostring), (.base.ref // ""), ((.head.repo.id // "") | tostring), (.head.repo.full_name // ""), (.head.sha // "")')"
-          {
-            IFS= read -r pr_state
-            IFS= read -r pr_draft
-            IFS= read -r base_ref
-            IFS= read -r head_repo_id
-            IFS= read -r head_repo_full_name
-            IFS= read -r head_sha
-          } <<<"$pr_meta"
-          if [[ "$pr_state" != "open" || "$pr_draft" != "false" || "$base_ref" != "main" || "$head_repo_id" != "$GITHUB_REPOSITORY_ID" || "$head_repo_full_name" != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error::Refusing dispatch for PR #${PR_NUMBER}: must be an open, non-draft, same-repo pull request targeting main."
-            exit 1
-          fi
-          if [[ ! "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Failed to resolve 40-hex head SHA for PR #${PR_NUMBER}."
-            exit 1
-          fi
-          echo "head-sha=${head_sha}" >>"$GITHUB_OUTPUT"
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        with:
+          event-name: ${{ github.event_name }}
+          verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+          pr-number: ${{ inputs['pr-number'] }}
+          token: ${{ github.token }}
 
   review-pull-request:
     name: Review Pull Request
@@ -90,8 +67,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    # magic-id: allow dependabot[bot] (49699333) user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.verify-trigger.outputs.proceed == 'true' && needs.resolve-pr-head.result == 'success') || (github.event_name == 'pull_request' && needs.verify-trigger.result == 'skipped' && needs.resolve-pr-head.result == 'skipped' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && github.event.sender.id != 49699333)) }}
+    if: ${{ !cancelled() && needs.resolve-pr-head.outputs.proceed == 'true' }}
     permissions:
       contents: read
       id-token: write
@@ -101,11 +77,9 @@ jobs:
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
-      pr-number: ${{ inputs['pr-number'] || format('{0}', github.event.pull_request.number) }}
-      head-sha: ${{ needs.resolve-pr-head.outputs.head-sha || github.event.pull_request.head.sha }}
-      stage: ${{ inputs.stage || 'all' }}
-      role: reviews
-      config-path: automation.json
+      pr-number: ${{ needs.resolve-pr-head.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-pr-head.outputs.head-sha }}
+      options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json"}}', toJSON(inputs.stage || 'all')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
