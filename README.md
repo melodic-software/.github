@@ -24,7 +24,7 @@ because it 404s outside the organization).
   synced from `standards`), `.github/concurrency-policy.json`,
   `.github/naming-lint.json`, `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
-  `standards`), `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
+  `standards`), `biome.json`, `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
   [`claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins)).
 - **Agent & convention config**: `AGENTS.md`, `CLAUDE.md`,
