@@ -26,7 +26,7 @@ because it 404s outside the organization).
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
   `standards`), `biome.json`, `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
-  [`claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins)).
+  `standards`).
 - **Agent & convention config**: `AGENTS.md`, `CLAUDE.md`,
   `docs/conventions/source-control.yaml`,
   `docs/conventions/source-control/commit-convention.yml` (synced),
