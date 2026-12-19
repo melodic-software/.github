@@ -1,5 +1,5 @@
 enabled: true
-globs: [".github/**/*.yml", ".github/**/*.yaml", ".claude/settings.json"]
+globs: [".github/**/*.yml", ".github/**/*.yaml"]
 project-discovery: []
 build-cmd: null
 test-cmd: null
@@ -10,7 +10,6 @@ check-cmd: |
   check-jsonschema --builtin-schema vendor.github-workflows $(git ls-files '.github/workflows/*.yml') || rc=1
   check-jsonschema --builtin-schema vendor.github-issue-forms $(git ls-files '.github/ISSUE_TEMPLATE/*.yml' '.github/ISSUE_TEMPLATE/*.yaml' | grep -v '/config\.yml$') || rc=1
   check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml || rc=1
-  check-jsonschema --schemafile https://json.schemastore.org/claude-code-settings.json .claude/settings.json || rc=1
   test "$rc" -eq 0
 fix-cmd: null
 code-fix-cmd: null

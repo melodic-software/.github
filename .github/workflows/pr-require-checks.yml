@@ -51,7 +51,6 @@ jobs:
         comment-lint:
           .github/**
           .cursor/**
-          .claude/**
           docs/conventions/**
           AGENTS.md
           CLAUDE.md
@@ -84,7 +83,6 @@ jobs:
           CLAUDE.md
           **/*.md
         shellcheck:
-          .claude/**
           .cursor/**
           **/*.sh
           **/*.bash
@@ -127,11 +125,6 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-      - name: Validate Claude Code settings
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          schemafile: https://json.schemastore.org/claude-code-settings.json
-          files: .claude/settings.json
       - name: Validate concurrency policy config
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
