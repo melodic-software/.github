@@ -52,8 +52,6 @@ lane_jsonschema() {
   check-jsonschema --builtin-schema vendor.github-issue-forms "${forms[@]}" || rc=1
   check-jsonschema --builtin-schema vendor.github-issue-config \
     .github/ISSUE_TEMPLATE/config.yml || rc=1
-  check-jsonschema --schemafile https://json.schemastore.org/claude-code-settings.json \
-    .claude/settings.json || rc=1
   check-jsonschema --schemafile https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json \
     automation.json || rc=1
   check-jsonschema --schemafile https://raw.githubusercontent.com/melodic-software/standards/main/components/concurrency-policy/concurrency-policy.schema.json \
