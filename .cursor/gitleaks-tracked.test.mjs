@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +25,7 @@ if (!skip) {
   test("scans tracked files and skips git-ignored ones", (t) => {
     const repo = mkdtempSync(join(tmpdir(), "gitleaks-tracked-"));
     t.after(() => rmSync(repo, { recursive: true, force: true }));
-    const leak = `service_api_key = "${randomBytes(24).toString("base64url")}"\n`;
+    const leak = `token = "${["ghp", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].join("_")}"\n`;
     git(repo, "init", "-q");
     writeFileSync(join(repo, "gitleaks.toml"), "[extend]\nuseDefault = true\n");
     writeFileSync(join(repo, ".gitignore"), "ignored/\n");
