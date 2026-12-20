@@ -17,7 +17,23 @@ export class DriftError extends Error {
 }
 
 export function stripHtmlComments(markdownText) {
-  return markdownText.replace(/<!--[\s\S]*?-->/g, "");
+  let result = "";
+  let cursor = 0;
+  while (cursor < markdownText.length) {
+    const start = markdownText.indexOf("<!--", cursor);
+    if (start === -1) {
+      result += markdownText.slice(cursor);
+      break;
+    }
+    result += markdownText.slice(cursor, start);
+    const end = markdownText.indexOf("-->", start + 4);
+    if (end === -1) {
+      result += markdownText.slice(start);
+      break;
+    }
+    cursor = end + 3;
+  }
+  return result;
 }
 
 export function parseTemplateHeadings(markdownText, location = TEMPLATE_PATH) {
