@@ -20,8 +20,8 @@ because it 404s outside the organization).
   here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
 - **CI & scripts**: `automation.json`, `.github/workflows/` (calls
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows);
-  `pr-automerge-dependabot-hosted.yml` and `pr-check-managed-files-hosted.yml`
-  synced from `standards`), `.github/concurrency-policy.json`,
+  `pr-automerge-dependabot-hosted.yml` synced from `standards`),
+  `.github/concurrency-policy.json`,
   `.github/naming-lint.json`, `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
   `standards`), `biome.json`, `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
