@@ -82,6 +82,14 @@ describe("stripHtmlComments", () => {
   it("leaves markdown without comments untouched", () => {
     assert.equal(stripHtmlComments("## Summary\n\nBody\n"), "## Summary\n\nBody\n");
   });
+
+  it("drops empty and adjacent comments without leaving delimiter fragments", () => {
+    assert.equal(stripHtmlComments("<!-- a --><!-- b --><!---->## Summary"), "## Summary");
+  });
+
+  it("preserves an unclosed comment opener verbatim", () => {
+    assert.equal(stripHtmlComments("## Summary\n<!-- unclosed"), "## Summary\n<!-- unclosed");
+  });
 });
 
 describe("parseTemplateHeadings", () => {
