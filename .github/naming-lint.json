@@ -1,13 +1,4 @@
 {
   "schemaVersion": 1,
-  "advisoryJobs": [
-    {
-      "jobId": "check-pr-sections",
-      "reason": "Advisory PR template section drift check tracked in check-repo-rules.mjs ADVISORY_JOBS"
-    },
-    {
-      "jobId": "check-issue-forms",
-      "reason": "Advisory issue form drift check tracked in check-repo-rules.mjs ADVISORY_JOBS"
-    }
-  ]
+  "advisoryJobs": []
 }

@@ -34,15 +34,14 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
 
   resolve-pr-head:
     name: Resolve PR Head
     needs: [verify-trigger]
     if: >-
-      ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+      github.event_name == 'workflow_dispatch'
+      && needs.verify-trigger.outputs.proceed == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -65,9 +64,14 @@ jobs:
     name: Review Pull Request
     needs: [verify-trigger, resolve-pr-head]
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+      group: ${{ github.workflow }}-${{ needs.resolve-pr-head.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    if: ${{ !cancelled() && needs.resolve-pr-head.outputs.proceed == 'true' }}
+    if: >-
+      ${{ !cancelled()
+      && (needs.resolve-pr-head.outputs.proceed == 'true'
+        || (format('{0}:{1}:{2}:{3}:{4}:{5}', github.event_name, vars.AUTOMATION_LANES_ENABLED, vars.AUTOMATION_LANES_REPO_ENABLED, github.event.pull_request.head.repo.full_name == github.repository, github.event.pull_request.draft, contains(github.event.pull_request.labels.*.name, 'do-not-merge')) == 'pull_request:true:true:true:false:false'
+          && format('{0}:{1}', github.event.action, github.event.label.name == 'do-not-merge') != 'unlabeled:false'
+          && !contains(',dependabot[bot],melodic-release[bot],', format(',{0},', github.event.sender.login)))) }}
     permissions:
       contents: read
       id-token: write
@@ -77,8 +81,8 @@ jobs:
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
-      pr-number: ${{ needs.resolve-pr-head.outputs.pr-number }}
-      head-sha: ${{ needs.resolve-pr-head.outputs.head-sha }}
+      pr-number: ${{ needs.resolve-pr-head.outputs.pr-number || format('{0}', github.event.pull_request.number) }}
+      head-sha: ${{ needs.resolve-pr-head.outputs.head-sha || github.event.pull_request.head.sha }}
       options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json"}}', toJSON(inputs.stage || 'all')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}

@@ -57,6 +57,9 @@ jobs:
           **/*.sh
           **/*.bash
           **/*.mjs
+        dotnet-format:
+          **/*.cs
+          **/*.csproj
         editorconfig:
           **/*
         eol-renormalize:
@@ -65,6 +68,19 @@ jobs:
           **/*
         gitleaks:
           **/*
+        golangci:
+          **/*.go
+        hadolint:
+          **/Dockerfile*
+        issue-forms:
+          .github/ISSUE_TEMPLATE/**
+          .github/standards/issue-body-contract/**
+          .github/scripts/issue-form-drift*
+          .github/workflows/pr-require-checks.yml
+        knip:
+          package.json
+          package-lock.json
+          knip.json
         lychee-offline:
           **/*.md
           .github/**/*.md
@@ -76,22 +92,65 @@ jobs:
           .github/.markdownlint-cli2.jsonc
         max-file-lines:
           **/*
+        osv-scanner:
+          package-lock.json
+          .github/**
         policy-ratchets:
           .github/**
           automation.json
           AGENTS.md
           CLAUDE.md
           **/*.md
+        pr-sections:
+          docs/conventions/source-control.yaml
+          .github/PULL_REQUEST_TEMPLATE.md
+          .github/scripts/pr-section-drift*
+          .github/workflows/pr-require-checks.yml
+        psscriptanalyzer:
+          **/*.ps1
+          **/*.psm1
+          **/*.psd1
+        pyright:
+          **/*.py
+        ruff:
+          **/*.py
+        schemas:
+          automation.json
+          .github/**
         shellcheck:
           .cursor/**
           **/*.sh
           **/*.bash
+        shfmt:
+          .cursor/**
+          **/*.sh
+          **/*.bash
+        tombi:
+          **/*.toml
+        tsc:
+          **/*.ts
+          **/*.tsx
+        ty:
+          **/*.py
         typos:
           **/*
+        vulture:
+          **/*.py
+        workflows:
+          .github/**
+        yamlfmt:
+          **/*.yml
+          **/*.yaml
+          .github/**
+        yamllint:
+          **/*.yml
+          **/*.yaml
+          .github/**
 
   validate-schemas:
     name: Validate Schemas
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
+    needs: run-checks
+    if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"schemas":"false"') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -138,7 +197,8 @@ jobs:
 
   check-pr-sections:
     name: Check PR Sections
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
+    needs: run-checks
+    if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"pr-sections":"false"') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -155,7 +215,8 @@ jobs:
 
   check-issue-forms:
     name: Check Issue Forms
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
+    needs: run-checks
+    if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"issue-forms":"false"') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -197,7 +258,8 @@ jobs:
 
   pr-audit-workflows:
     name: PR Audit Workflows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
+    needs: run-checks
+    if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"workflows":"false"') }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
@@ -209,7 +271,7 @@ jobs:
   ci-status:
     name: CI Status
     if: always()
-    needs: [run-checks, validate-schemas, check-repo-rules, pr-audit-workflows]
+    needs: [run-checks, validate-schemas, check-pr-sections, check-issue-forms, check-repo-rules, pr-audit-workflows]
     runs-on: ubuntu-slim
     timeout-minutes: 3
     permissions:

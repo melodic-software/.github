@@ -16,7 +16,7 @@ const PATH_FILE_EXTENSION = /\.(?:md|yml|yaml|json|jsonc|sh|bash|mjs|js|toml|txt
 const TRACKED_TEST_FILE = /\.test\.(?:mjs|sh)$/;
 const EXTERNAL_REPO_TOKENS = new Set(["melodic-software/*", "lefthook-remote.yml"]);
 
-export const ADVISORY_JOBS = new Set(["check-pr-sections", "check-issue-forms"]);
+export const ADVISORY_JOBS = new Set();
 export const PRIVATE_UNLINKED_REPOS = ["github-iac"];
 export const OPTIONAL_UNTRACKED_PATHS = new Set([
   ".claude/cloud-bootstrap.local.sh",
