@@ -59,6 +59,29 @@ function indentOf(line) {
   return line.length - line.trimStart().length;
 }
 
+function validateActionPinLine(file, rawLine, lineNumber) {
+  if (rawLine.trimStart().startsWith("#")) return null;
+  const match = rawLine.match(USES_LINE);
+  if (!match) return null;
+  const ref = match[1];
+  const comment = (match[2] ?? "").trim();
+  if (
+    ref.startsWith("./") ||
+    ref.startsWith("$/") ||
+    ref.startsWith("docker://") ||
+    FIRST_PARTY_MAIN.test(ref) ||
+    !SHA_PIN.test(ref) ||
+    SEMVER_TAG_COMMENT.test(comment)
+  ) {
+    return null;
+  }
+  return {
+    file,
+    line: lineNumber,
+    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"})`,
+  };
+}
+
 /**
  * Verify every 40-hex SHA-pinned `uses:` entry under `.github/workflows/` or `.github/actions/`
  * carries a `# vX.Y.Z` tag comment. First-party `melodic-software/*@main` refs are exempt.
@@ -70,25 +93,149 @@ export function checkActionPinComments(workflowFiles) {
   for (const [file, text] of Object.entries(workflowFiles)) {
     const lines = text.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
-      const rawLine = lines[index];
-      if (rawLine.trimStart().startsWith("#")) continue;
-      const match = rawLine.match(USES_LINE);
-      if (!match) continue;
-      const ref = match[1];
-      const comment = (match[2] ?? "").trim();
-      if (ref.startsWith("./") || ref.startsWith("$/") || ref.startsWith("docker://")) continue;
-      if (FIRST_PARTY_MAIN.test(ref)) continue;
-      if (!SHA_PIN.test(ref)) continue;
-      if (!SEMVER_TAG_COMMENT.test(comment)) {
-        errors.push({
-          file,
-          line: index + 1,
-          message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"})`,
-        });
-      }
+      const err = validateActionPinLine(file, lines[index], index + 1);
+      if (err) errors.push(err);
     }
   }
   return errors;
+}
+
+function skipYamlBlockScalar(indent, blockScalarIndent) {
+  if (blockScalarIndent === null) return { skipped: false, next: null };
+  if (indent > blockScalarIndent) return { skipped: true, next: blockScalarIndent };
+  return { skipped: false, next: null };
+}
+
+function scanActiveYamlLines(lines, startIndex, endIndex) {
+  const active = [];
+  let blockScalarIndent = null;
+  for (let i = startIndex; i < endIndex; i += 1) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const indent = indentOf(rawLine);
+    const scalarState = skipYamlBlockScalar(indent, blockScalarIndent);
+    blockScalarIndent = scalarState.next;
+    if (scalarState.skipped || trimmed.startsWith("#")) continue;
+    active.push({ index: i, trimmed, indent });
+    if (BLOCK_SCALAR_HEADER.test(trimmed)) blockScalarIndent = indent;
+  }
+  return active;
+}
+
+function parseWorkflowJobs(lines, jobsStartIndex) {
+  const jobs = [];
+  let jobIndent = null;
+  let jobsEndIndex = lines.length;
+
+  for (const { index, trimmed, indent } of scanActiveYamlLines(
+    lines,
+    jobsStartIndex + 1,
+    lines.length,
+  )) {
+    if (indent === 0) {
+      jobsEndIndex = index;
+      break;
+    }
+    jobIndent ??= indent;
+    if (indent !== jobIndent) continue;
+    const jobMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
+    if (!jobMatch) continue;
+    if (jobs.length > 0) jobs[jobs.length - 1].endIndex = index;
+    jobs.push({ id: jobMatch[1], line: index + 1, startIndex: index, endIndex: jobsEndIndex });
+  }
+  if (jobs.length > 0) jobs[jobs.length - 1].endIndex = jobsEndIndex;
+  return jobs;
+}
+
+function parseFlowNeeds(lines, startIndex, endIndex, rest) {
+  let collected = rest;
+  let endIdx = startIndex;
+  while (!collected.includes("]") && endIdx + 1 < endIndex) {
+    endIdx += 1;
+    collected += ` ${stripYamlInlineComment(lines[endIdx])}`;
+  }
+  const closePos = collected.indexOf("]");
+  const inner = collected.slice(1, closePos === -1 ? undefined : closePos);
+  const entries = [];
+  for (const rawItem of inner.split(",")) {
+    const id = unquoteYamlScalar(rawItem);
+    if (id) entries.push({ id, line: startIndex + 1 });
+  }
+  return { entries, nextIndex: endIdx };
+}
+
+function parseBlockNeeds(lines, startIndex, endIndex, propIndent) {
+  const entries = [];
+  let nextIndex = startIndex;
+  for (let j = startIndex + 1; j < endIndex; j += 1) {
+    const itemLine = lines[j];
+    const itemTrimmed = itemLine.trim();
+    if (!itemTrimmed || itemTrimmed.startsWith("#")) continue;
+    if (indentOf(itemLine) <= propIndent) break;
+    const seqMatch = itemTrimmed.match(/^-\s+(.+)$/);
+    if (seqMatch) {
+      const id = unquoteYamlScalar(stripYamlInlineComment(seqMatch[1]));
+      if (id) entries.push({ id, line: j + 1 });
+    }
+    nextIndex = j;
+  }
+  return { entries, nextIndex };
+}
+
+function collectResultsValue(lines, index, endIndex, initial) {
+  let combined = initial;
+  const rawLine = lines[index];
+  if (!BLOCK_SCALAR_HEADER.test(rawLine.trim())) return combined;
+  const indent = indentOf(rawLine);
+  for (let j = index + 1; j < endIndex; j += 1) {
+    const nextLine = lines[j];
+    if (nextLine.trim() && indentOf(nextLine) <= indent) break;
+    combined += ` ${nextLine.trim()}`;
+  }
+  return combined;
+}
+
+function parseNeedsProperty(lines, index, endIndex, propIndent) {
+  const trimmed = lines[index].trim();
+  const rest = stripYamlInlineComment(trimmed.replace(/^needs:\s*/, ""));
+  if (rest.startsWith("[")) return parseFlowNeeds(lines, index, endIndex, rest);
+  if (rest)
+    return { entries: [{ id: unquoteYamlScalar(rest), line: index + 1 }], nextIndex: index };
+  return parseBlockNeeds(lines, index, endIndex, propIndent);
+}
+
+function parseCiStatusBlock(lines, ciStatusJob) {
+  const needsEntries = [];
+  let propIndent = null;
+  let resultsLine = null;
+  let hasValidResults = false;
+  let skipUntil = -1;
+
+  for (const { index, trimmed, indent } of scanActiveYamlLines(
+    lines,
+    ciStatusJob.startIndex + 1,
+    ciStatusJob.endIndex,
+  )) {
+    if (index <= skipUntil) continue;
+    propIndent ??= indent;
+
+    if (indent === propIndent && /^needs:\s*/.test(trimmed)) {
+      const parsed = parseNeedsProperty(lines, index, ciStatusJob.endIndex, propIndent);
+      needsEntries.push(...parsed.entries);
+      skipUntil = parsed.nextIndex;
+      continue;
+    }
+
+    const resultsMatch = trimmed.match(/^results:\s*(.*)$/);
+    if (resultsMatch) {
+      resultsLine = index + 1;
+      const combined = collectResultsValue(lines, index, ciStatusJob.endIndex, resultsMatch[1]);
+      if (combined.includes("join(needs.*.result, ' ')")) hasValidResults = true;
+    }
+  }
+
+  return { needsEntries, resultsLine, hasValidResults };
 }
 
 /**
@@ -107,130 +254,18 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     return [{ line: 1, message: 'workflow is missing top-level "jobs:" block' }];
   }
 
-  const jobs = [];
-  let jobIndent = null;
-  let blockScalarIndent = null;
-  let jobsEndIndex = lines.length;
-
-  for (let i = jobsStartIndex + 1; i < lines.length; i += 1) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    const indent = indentOf(rawLine);
-
-    if (blockScalarIndent !== null) {
-      if (indent > blockScalarIndent) continue;
-      blockScalarIndent = null;
-    }
-    if (trimmed.startsWith("#")) continue;
-    if (indent === 0) {
-      jobsEndIndex = i;
-      break;
-    }
-
-    if (jobIndent === null) {
-      jobIndent = indent;
-    }
-    if (indent === jobIndent) {
-      const jobMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
-      if (jobMatch) {
-        if (jobs.length > 0) {
-          jobs[jobs.length - 1].endIndex = i;
-        }
-        jobs.push({ id: jobMatch[1], line: i + 1, startIndex: i, endIndex: jobsEndIndex });
-        continue;
-      }
-    }
-    if (BLOCK_SCALAR_HEADER.test(trimmed)) {
-      blockScalarIndent = indent;
-    }
-  }
-  if (jobs.length > 0) {
-    jobs[jobs.length - 1].endIndex = jobsEndIndex;
-  }
-
+  const jobs = parseWorkflowJobs(lines, jobsStartIndex);
   const ciStatusJob = jobs.find((job) => job.id === "ci-status");
   if (!ciStatusJob) {
-    return [{ line: jobsStartIndex + 1, message: 'workflow is missing required "ci-status" job' }];
+    return [
+      {
+        line: jobsStartIndex + 1,
+        message: 'workflow is missing required "ci-status" job',
+      },
+    ];
   }
 
-  const needsEntries = [];
-  let propIndent = null;
-  let resultsLine = null;
-  let hasValidResults = false;
-  let ciBlockScalarIndent = null;
-
-  for (let i = ciStatusJob.startIndex + 1; i < ciStatusJob.endIndex; i += 1) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    const indent = indentOf(rawLine);
-
-    if (ciBlockScalarIndent !== null) {
-      if (indent > ciBlockScalarIndent) continue;
-      ciBlockScalarIndent = null;
-    }
-    if (trimmed.startsWith("#")) continue;
-
-    if (propIndent === null) {
-      propIndent = indent;
-    }
-
-    if (indent === propIndent && /^needs:\s*/.test(trimmed)) {
-      const rest = stripYamlInlineComment(trimmed.replace(/^needs:\s*/, ""));
-      if (rest.startsWith("[")) {
-        let collected = rest;
-        let endIdx = i;
-        while (!collected.includes("]") && endIdx + 1 < ciStatusJob.endIndex) {
-          endIdx += 1;
-          collected += ` ${stripYamlInlineComment(lines[endIdx])}`;
-        }
-        const inner = collected.slice(1, collected.indexOf("]") === -1 ? undefined : collected.indexOf("]"));
-        for (const rawItem of inner.split(",")) {
-          const id = unquoteYamlScalar(rawItem);
-          if (id) needsEntries.push({ id, line: i + 1 });
-        }
-        i = endIdx;
-      } else if (rest) {
-        needsEntries.push({ id: unquoteYamlScalar(rest), line: i + 1 });
-      } else {
-        for (let j = i + 1; j < ciStatusJob.endIndex; j += 1) {
-          const itemLine = lines[j];
-          const itemTrimmed = itemLine.trim();
-          if (!itemTrimmed || itemTrimmed.startsWith("#")) continue;
-          if (indentOf(itemLine) <= propIndent) break;
-          const seqMatch = itemTrimmed.match(/^-\s+(.+)$/);
-          if (seqMatch) {
-            const id = unquoteYamlScalar(stripYamlInlineComment(seqMatch[1]));
-            if (id) needsEntries.push({ id, line: j + 1 });
-          }
-          i = j;
-        }
-      }
-      continue;
-    }
-
-    const resultsMatch = trimmed.match(/^results:\s*(.*)$/);
-    if (resultsMatch) {
-      resultsLine = i + 1;
-      let combined = resultsMatch[1];
-      if (BLOCK_SCALAR_HEADER.test(trimmed)) {
-        for (let j = i + 1; j < ciStatusJob.endIndex; j += 1) {
-          const nextLine = lines[j];
-          if (nextLine.trim() && indentOf(nextLine) <= indent) break;
-          combined += ` ${nextLine.trim()}`;
-        }
-      }
-      if (combined.includes("join(needs.*.result, ' ')")) {
-        hasValidResults = true;
-      }
-    }
-
-    if (BLOCK_SCALAR_HEADER.test(trimmed)) {
-      ciBlockScalarIndent = indent;
-    }
-  }
-
+  const { needsEntries, resultsLine, hasValidResults } = parseCiStatusBlock(lines, ciStatusJob);
   const errors = [];
   const jobIds = new Set(jobs.map((job) => job.id));
   const seenNeeds = new Set();
@@ -253,8 +288,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   }
 
   for (const job of jobs) {
-    if (job.id === "ci-status") continue;
-    if (!seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
+    if (job.id !== "ci-status" && !seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
       errors.push({
         line: job.line,
         message: `job "${job.id}" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
@@ -272,6 +306,37 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   return errors;
 }
 
+function nextFenceState(fenceChar, line) {
+  const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+  if (!fenceMatch) return { changed: false, fenceChar };
+  const marker = fenceMatch[1][0];
+  if (fenceChar === null) return { changed: true, fenceChar: marker };
+  if (fenceChar === marker) return { changed: true, fenceChar: null };
+  return { changed: true, fenceChar };
+}
+
+function scanMarkdownForPrivateRepos(file, text, matchers) {
+  const errors = [];
+  const lines = text.split(/\r?\n/);
+  let fenceChar = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const fence = nextFenceState(fenceChar, line);
+    fenceChar = fence.fenceChar;
+    if (fence.changed || fenceChar !== null) continue;
+    for (const { repo, pattern } of matchers) {
+      if (pattern.test(line)) {
+        errors.push({
+          file,
+          line: index + 1,
+          message: `must not link to private repository "${repo}" (404s for readers outside the org)`,
+        });
+      }
+    }
+  }
+  return errors;
+}
+
 /**
  * Scan Markdown files for links or bare URLs pointing to private org repositories
  * that 404 for external readers.
@@ -282,36 +347,14 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
 export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos = PRIVATE_UNLINKED_REPOS) {
   const matchers = privateRepos.map((repo) => ({
     repo,
-    pattern: new RegExp(`github\\.com/melodic-software/${escapeRegExp(repo)}(?![A-Za-z0-9_.-])`, "i"),
+    pattern: new RegExp(
+      `github\\.com/melodic-software/${escapeRegExp(repo)}(?![A-Za-z0-9_.-])`,
+      "i",
+    ),
   }));
   const errors = [];
-
   for (const [file, text] of Object.entries(markdownFiles)) {
-    const lines = text.split(/\r?\n/);
-    let fenceChar = null;
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index];
-      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-      if (fenceMatch) {
-        const marker = fenceMatch[1][0];
-        if (fenceChar === null) {
-          fenceChar = marker;
-        } else if (fenceChar === marker) {
-          fenceChar = null;
-        }
-        continue;
-      }
-      if (fenceChar !== null) continue;
-      for (const { repo, pattern } of matchers) {
-        if (pattern.test(line)) {
-          errors.push({
-            file,
-            line: index + 1,
-            message: `must not link to private repository "${repo}" (404s for readers outside the org)`,
-          });
-        }
-      }
-    }
+    errors.push(...scanMarkdownForPrivateRepos(file, text, matchers));
   }
   return errors;
 }
@@ -396,6 +439,36 @@ export function parseInventoryEntries(sectionText) {
   return entries;
 }
 
+function entryMatchesTracked(entry, trackedFiles, trackedSet) {
+  if (entry.includes("*") || entry.includes("?")) {
+    const re = globToRegExp(entry);
+    return trackedFiles.some((file) => re.test(file));
+  }
+  if (entry.endsWith("/")) {
+    return trackedFiles.some((file) => file.startsWith(entry));
+  }
+  if (entry.includes("/") || entry.startsWith(".")) {
+    return trackedSet.has(entry);
+  }
+  return trackedSet.has(entry) || trackedFiles.some((file) => file.endsWith(`/${entry}`));
+}
+
+function classifyInventoryEntries(entries) {
+  const exact = new Set();
+  const dirs = [];
+  const globs = [];
+  for (const entry of entries) {
+    if (entry.includes("*") || entry.includes("?")) {
+      globs.push(globToRegExp(entry));
+    } else if (entry.endsWith("/")) {
+      dirs.push(entry);
+    } else {
+      exact.add(entry);
+    }
+  }
+  return { exact, dirs, globs };
+}
+
 /**
  * Check that every tracked file is covered by an exact path, directory prefix (`dir/`),
  * or glob entry in README.md's `## What's here` section, and that no path-shaped entry
@@ -416,18 +489,7 @@ export function checkReadmeInventory(
   }
   const optionalSet = new Set(optionalUntracked);
   const entries = parseInventoryEntries(section);
-  const exact = new Set();
-  const dirs = [];
-  const globs = [];
-  for (const entry of entries) {
-    if (entry.includes("*") || entry.includes("?")) {
-      globs.push(globToRegExp(entry));
-    } else if (entry.endsWith("/")) {
-      dirs.push(entry);
-    } else {
-      exact.add(entry);
-    }
-  }
+  const { exact, dirs, globs } = classifyInventoryEntries(entries);
 
   const issues = [];
   for (const file of trackedFiles) {
@@ -435,28 +497,14 @@ export function checkReadmeInventory(
       exact.has(file) ||
       dirs.some((dir) => file.startsWith(dir)) ||
       globs.some((re) => re.test(file));
-    if (!covered) {
-      issues.push(file);
-    }
+    if (!covered) issues.push(file);
   }
 
   const trackedSet = new Set(trackedFiles);
   const seenStale = new Set();
   for (const entry of entries) {
     if (!isRepoPathToken(entry) || optionalSet.has(entry) || seenStale.has(entry)) continue;
-    let matchesTracked = false;
-    if (entry.includes("*") || entry.includes("?")) {
-      const re = globToRegExp(entry);
-      matchesTracked = trackedFiles.some((file) => re.test(file));
-    } else if (entry.endsWith("/")) {
-      matchesTracked = trackedFiles.some((file) => file.startsWith(entry));
-    } else if (entry.includes("/") || entry.startsWith(".")) {
-      matchesTracked = trackedSet.has(entry);
-    } else {
-      matchesTracked =
-        trackedSet.has(entry) || trackedFiles.some((file) => file.endsWith(`/${entry}`));
-    }
-    if (!matchesTracked) {
+    if (!entryMatchesTracked(entry, trackedFiles, trackedSet)) {
       seenStale.add(entry);
       issues.push(`README.md: stale inventory entry matches no tracked file: ${entry}`);
     }
@@ -522,7 +570,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     }
     const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles);
 
-    const readmeText = markdownFiles["README.md"] ?? (await readFile(path.join(repoRoot, "README.md"), "utf8"));
+    const readmeText =
+      markdownFiles["README.md"] ?? (await readFile(path.join(repoRoot, "README.md"), "utf8"));
     const inventoryIssues = checkReadmeInventory(readmeText, tracked);
 
     const unexecutedTests = checkTrackedTestsExecuted(tracked, requireChecksText);

@@ -12,9 +12,24 @@ const contract = {
       nativeType: "Bug",
       labels: ["needs-triage"],
       fields: [
-        { id: "steps", heading: "Steps to reproduce", kind: "textarea", required: true },
-        { id: "severity", heading: "Severity", kind: "dropdown", required: true },
-        { id: "fix-location", heading: "Suggested fix location", kind: "input", required: false },
+        {
+          id: "steps",
+          heading: "Steps to reproduce",
+          kind: "textarea",
+          required: true,
+        },
+        {
+          id: "severity",
+          heading: "Severity",
+          kind: "dropdown",
+          required: true,
+        },
+        {
+          id: "fix-location",
+          heading: "Suggested fix location",
+          kind: "input",
+          required: false,
+        },
       ],
     },
     "agent-ready": {
@@ -91,9 +106,24 @@ describe("parseForm", () => {
       type: "Bug",
       labels: ["needs-triage"],
       fields: [
-        { id: "steps", kind: "textarea", heading: "Steps to reproduce", required: true },
-        { id: "severity", kind: "dropdown", heading: "Severity", required: true },
-        { id: "fix-location", kind: "input", heading: "Suggested fix location", required: false },
+        {
+          id: "steps",
+          kind: "textarea",
+          heading: "Steps to reproduce",
+          required: true,
+        },
+        {
+          id: "severity",
+          kind: "dropdown",
+          heading: "Severity",
+          required: true,
+        },
+        {
+          id: "fix-location",
+          kind: "input",
+          heading: "Suggested fix location",
+          required: false,
+        },
       ],
     });
   });
@@ -105,7 +135,13 @@ describe("parseForm", () => {
 
 describe("collectDrift", () => {
   it("passes forms that match the contract", () => {
-    assert.deepEqual(collectDrift(contract, { "bug-report.yml": BUG, "agent-ready.yml": AGENT }), []);
+    assert.deepEqual(
+      collectDrift(contract, {
+        "bug-report.yml": BUG,
+        "agent-ready.yml": AGENT,
+      }),
+      [],
+    );
   });
 
   it("reports a missing form and a form the contract does not declare", () => {
@@ -116,11 +152,20 @@ describe("collectDrift", () => {
   });
 
   it("reports a hand-added native type and an added label", () => {
-    const edited = AGENT.replace("labels:\n  - needs-triage", "type: Task\nlabels:\n  - needs-triage\n  - agent-ready");
-    assert.deepEqual(collectDrift(contract, { "bug-report.yml": BUG, "agent-ready.yml": edited }), [
-      'agent-ready.yml: type "Task" != contract null',
-      'agent-ready.yml: labels ["needs-triage","agent-ready"] != contract ["needs-triage"]',
-    ]);
+    const edited = AGENT.replace(
+      "labels:\n  - needs-triage",
+      "type: Task\nlabels:\n  - needs-triage\n  - agent-ready",
+    );
+    assert.deepEqual(
+      collectDrift(contract, {
+        "bug-report.yml": BUG,
+        "agent-ready.yml": edited,
+      }),
+      [
+        'agent-ready.yml: type "Task" != contract null',
+        'agent-ready.yml: labels ["needs-triage","agent-ready"] != contract ["needs-triage"]',
+      ],
+    );
   });
 
   it("reports a renamed heading and a dropped required flag", () => {
@@ -128,10 +173,16 @@ describe("collectDrift", () => {
       "      label: Steps to reproduce\n      placeholder: |-\n        1. ...\n    validations:\n      required: true\n",
       "      label: Steps to reproduce\n",
     );
-    assert.deepEqual(collectDrift(contract, { "bug-report.yml": edited, "agent-ready.yml": AGENT }), [
-      "bug-report.yml: field steps required false != contract true",
-      'bug-report.yml: field severity heading "Impact" != contract "Severity"',
-    ]);
+    assert.deepEqual(
+      collectDrift(contract, {
+        "bug-report.yml": edited,
+        "agent-ready.yml": AGENT,
+      }),
+      [
+        "bug-report.yml: field steps required false != contract true",
+        'bug-report.yml: field severity heading "Impact" != contract "Severity"',
+      ],
+    );
   });
 });
 

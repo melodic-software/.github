@@ -3,13 +3,13 @@ import { describe, it } from "node:test";
 
 import {
   ADVISORY_JOBS,
-  OPTIONAL_UNTRACKED_PATHS,
-  PRIVATE_UNLINKED_REPOS,
   checkActionPinComments,
   checkCiStatusNeeds,
   checkReadmeInventory,
   checkTrackedTestsExecuted,
   checkUnlinkedPrivateRepos,
+  OPTIONAL_UNTRACKED_PATHS,
+  PRIVATE_UNLINKED_REPOS,
 } from "./check-repo-rules.mjs";
 
 const VALID_SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -31,7 +31,9 @@ describe("checkActionPinComments", () => {
 
   it("rejects SHA-pinned actions without a tag comment and explains Dependabot reads it", () => {
     const workflow = ["steps:", `  - uses: actions/checkout@${VALID_SHA}`].join("\n");
-    const errors = checkActionPinComments({ ".github/workflows/ci.yml": workflow });
+    const errors = checkActionPinComments({
+      ".github/workflows/ci.yml": workflow,
+    });
     assert.equal(errors.length, 1);
     assert.equal(errors[0].file, ".github/workflows/ci.yml");
     assert.equal(errors[0].line, 2);
@@ -45,7 +47,9 @@ describe("checkActionPinComments", () => {
       `  - uses: actions/checkout@${VALID_SHA} # 3d3c42e (2026-01-01)`,
       `  - uses: actions/setup-node@${VALID_SHA} # v7`,
     ].join("\n");
-    const errors = checkActionPinComments({ ".github/actions/foo/action.yml": workflow });
+    const errors = checkActionPinComments({
+      ".github/actions/foo/action.yml": workflow,
+    });
     assert.equal(errors.length, 2);
     assert.deepEqual(
       errors.map((e) => e.line),
@@ -76,7 +80,7 @@ describe("checkCiStatusNeeds", () => {
       "    steps:",
       "      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main",
       "        with:",
-      "          results: ${{ join(needs.*.result, ' ') }}",
+      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow), []);
     assert.deepEqual([...ADVISORY_JOBS].sort(), ["check-issue-forms", "check-pr-sections"]);
@@ -95,7 +99,7 @@ describe("checkCiStatusNeeds", () => {
       "      - test",
       "    steps:",
       "      - with:",
-      "          results: ${{ join(needs.*.result, ' ') }}",
+      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow, new Set()), []);
   });
@@ -111,7 +115,7 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint]",
       "    steps:",
       "      - with:",
-      "          results: ${{ join(needs.*.result, ' ') }}",
+      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
@@ -128,7 +132,7 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint, lint, ghost-lane]",
       "    steps:",
       "      - with:",
-      "          results: ${{ join(needs.*.result, ' ') }}",
+      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 2);
@@ -145,7 +149,7 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint]",
       "    steps:",
       "      - with:",
-      "          results: ${{ needs.lint.result }}",
+      `          results: ${"$"}{{ needs.lint.result }}`,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);

@@ -86,8 +86,7 @@ assert_real_writability() {
   locked="$(mktemp -d)"
   chmod a-w "$locked"
   saw=0
-  # Predicate: non-zero means "not writable", not a command failure.
-  # shellcheck disable=SC2310
+  # shellcheck disable=SC2310 # Predicate function returns non-zero when prefix is not writable.
   if prefix_is_writable "$writable"; then
     saw=1
   fi
@@ -95,7 +94,7 @@ assert_real_writability() {
     fail "writable temp dir reported not writable"
   fi
   saw=0
-  # shellcheck disable=SC2310
+  # shellcheck disable=SC2310 # Predicate function returns non-zero when prefix is not writable.
   if prefix_is_writable "$locked"; then
     saw=1
   fi

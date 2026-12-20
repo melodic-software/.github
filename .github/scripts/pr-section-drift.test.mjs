@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 
 import * as prSectionDrift from "./pr-section-drift.mjs";
 import {
-  DriftError,
   collectDrift,
+  DriftError,
   formatList,
   parseSourceControlSections,
   parseTemplateHeadings,
@@ -55,12 +55,20 @@ async function withTempRepo(files, fn) {
 }
 
 function runCli(repoRoot) {
-  return spawnSync(process.execPath, [SCRIPT_PATH, repoRoot], { encoding: "utf8" });
+  return spawnSync(process.execPath, [SCRIPT_PATH, repoRoot], {
+    encoding: "utf8",
+  });
 }
 
 describe("public API surface", () => {
   it("does not export removed upstream-fetch helpers", () => {
-    for (const removed of ["FetchError", "fetchGateSource", "parseCallerPin", "parseGateSections", "sourceOfTruth"]) {
+    for (const removed of [
+      "FetchError",
+      "fetchGateSource",
+      "parseCallerPin",
+      "parseGateSections",
+      "sourceOfTruth",
+    ]) {
       assert.equal(removed in prSectionDrift, false, `${removed} should be removed`);
     }
   });
@@ -106,7 +114,8 @@ describe("parseTemplateHeadings", () => {
   it("fails loud with DriftError when a ## heading is repeated", () => {
     assert.throws(
       () => parseTemplateHeadings("## Alpha\n\n## Beta\n\n## Alpha\n", "fixture"),
-      (error) => error instanceof DriftError && /repeated `## ` headings: Alpha/.test(error.message),
+      (error) =>
+        error instanceof DriftError && /repeated `## ` headings: Alpha/.test(error.message),
     );
   });
 });
@@ -124,14 +133,16 @@ describe("parseSourceControlSections", () => {
   it("fails with DriftError when the key is missing", () => {
     assert.throws(
       () => parseSourceControlSections("other:\n  - Alpha\n"),
-      (error) => error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
+      (error) =>
+        error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
     );
   });
 
   it("ignores a nested key of the same name", () => {
     assert.throws(
       () => parseSourceControlSections("other:\n  pr_body_required_sections:\n    - Alpha\n"),
-      (error) => error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
+      (error) =>
+        error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
     );
   });
 
@@ -155,7 +166,10 @@ describe("collectDrift", () => {
   const templateHeadings = ["Summary", "Fix", "Verification", "Related"];
 
   it("returns empty array when source-control sections match template headings in order", () => {
-    assert.deepEqual(collectDrift(templateHeadings, ["Summary", "Fix", "Verification", "Related"]), []);
+    assert.deepEqual(
+      collectDrift(templateHeadings, ["Summary", "Fix", "Verification", "Related"]),
+      [],
+    );
   });
 
   it("reports a missing section in source-control.yaml", () => {
@@ -168,7 +182,13 @@ describe("collectDrift", () => {
   });
 
   it("reports an extra section in source-control.yaml", () => {
-    const errors = collectDrift(templateHeadings, ["Summary", "Fix", "Verification", "Related", "Extra"]);
+    const errors = collectDrift(templateHeadings, [
+      "Summary",
+      "Fix",
+      "Verification",
+      "Related",
+      "Extra",
+    ]);
     assert.equal(errors.length, 1);
     assert.match(errors[0], /\[Summary, Fix, Verification, Related, Extra\]/);
   });
@@ -176,7 +196,10 @@ describe("collectDrift", () => {
   it("reports reordered sections in source-control.yaml", () => {
     const errors = collectDrift(templateHeadings, ["Summary", "Verification", "Fix", "Related"]);
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\]/);
+    assert.match(
+      errors[0],
+      /source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\]/,
+    );
   });
 });
 
@@ -192,7 +215,12 @@ describe("CLI", () => {
     await withTempRepo(
       {
         ".github/PULL_REQUEST_TEMPLATE.md": template("Summary", "Fix", "Verification", "Related"),
-        "docs/conventions/source-control.yaml": sourceControl("Summary", "Fix", "Verification", "Related"),
+        "docs/conventions/source-control.yaml": sourceControl(
+          "Summary",
+          "Fix",
+          "Verification",
+          "Related",
+        ),
       },
       (dir) => {
         const result = runCli(dir);
@@ -210,7 +238,12 @@ describe("CLI", () => {
     await withTempRepo(
       {
         ".github/PULL_REQUEST_TEMPLATE.md": template("Summary", "Fix", "Verification", "Related"),
-        "docs/conventions/source-control.yaml": sourceControl("Summary", "Verification", "Fix", "Related"),
+        "docs/conventions/source-control.yaml": sourceControl(
+          "Summary",
+          "Verification",
+          "Fix",
+          "Related",
+        ),
       },
       (dir) => {
         const result = runCli(dir);
