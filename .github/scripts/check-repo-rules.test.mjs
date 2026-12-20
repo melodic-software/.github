@@ -76,14 +76,14 @@ describe("checkCiStatusNeeds", () => {
       "  check-issue-forms:",
       "    runs-on: ubuntu-latest",
       "  ci-status:",
-      "    needs: [markdownlint, shellcheck]",
+      "    needs: [markdownlint, shellcheck, check-pr-sections, check-issue-forms]",
       "    steps:",
       "      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main",
       "        with:",
       `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow), []);
-    assert.deepEqual([...ADVISORY_JOBS].sort(), ["check-issue-forms", "check-pr-sections"]);
+    assert.deepEqual([...ADVISORY_JOBS], []);
   });
 
   it("passes with block-sequence needs", () => {
