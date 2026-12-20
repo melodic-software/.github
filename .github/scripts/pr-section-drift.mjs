@@ -97,7 +97,10 @@ async function runCheck(repoRoot) {
   const read = (relativePath) => readFile(path.join(repoRoot, relativePath), "utf8");
   const templateHeadings = parseTemplateHeadings(await read(TEMPLATE_PATH));
   const sourceControlSections = parseSourceControlSections(await read(SOURCE_CONTROL_PATH));
-  return { templateHeadings, errors: collectDrift(templateHeadings, sourceControlSections) };
+  return {
+    templateHeadings,
+    errors: collectDrift(templateHeadings, sourceControlSections),
+  };
 }
 
 const invokedDirectly = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;

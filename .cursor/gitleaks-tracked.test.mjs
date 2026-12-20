@@ -1,16 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("gitleaks-tracked.sh", import.meta.url));
-const skip = spawnSync("gitleaks", ["version"]).error
-  ? "gitleaks is not installed"
-  : false;
+const skip = spawnSync("gitleaks", ["version"]).error ? "gitleaks is not installed" : false;
 
 function scan(repo) {
   return spawnSync("bash", [script, "gitleaks.toml"], {
@@ -37,19 +35,11 @@ if (!skip) {
     git(repo, "add", "gitleaks.toml", ".gitignore");
 
     const clean = scan(repo);
-    assert.equal(
-      clean.status,
-      0,
-      `ignored leak was reported:\n${clean.stderr}`,
-    );
+    assert.equal(clean.status, 0, `ignored leak was reported:\n${clean.stderr}`);
 
     writeFileSync(join(repo, "tracked.txt"), leak);
     git(repo, "add", "tracked.txt");
     const leaked = scan(repo);
-    assert.equal(
-      leaked.status,
-      1,
-      `tracked leak was missed:\n${leaked.stderr}`,
-    );
+    assert.equal(leaked.status, 1, `tracked leak was missed:\n${leaked.stderr}`);
   });
 }

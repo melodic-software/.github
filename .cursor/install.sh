@@ -34,9 +34,7 @@ resolve_install_prefix() {
   if [[ "$MELODIC_HYGIENE_SYSTEM" == 1 ]]; then
     BIN_DIR="/usr/local/bin"
     VENV_DIR="/usr/local/lib/melodic-hygiene/venv"
-    # Predicate: non-zero means "not writable", not a command failure. set -e
-    # has to stay suppressed so that status can select the sudo branch.
-    # shellcheck disable=SC2310
+    # shellcheck disable=SC2310 # Predicate function returns non-zero when prefix is not writable.
     if prefix_is_writable "$BIN_DIR"; then
       return 0
     fi

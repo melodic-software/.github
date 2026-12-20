@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFile, readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -18,39 +18,60 @@ function scalar(raw) {
   return value;
 }
 
+function applyBodyFieldLine(field, line) {
+  const id = line.match(/^ {4}id: (.+)$/);
+  if (id) field.id = scalar(id[1]);
+  const label = line.match(/^ {6}label: (.+)$/);
+  if (label) field.heading = scalar(label[1]);
+  const required = line.match(/^ {6}required: (.+)$/);
+  if (required) field.required = scalar(required[1]) === "true";
+}
+
+function applyBodyLine(form, field, line) {
+  const element = line.match(/^ {2}- type: (.+)$/);
+  if (element) {
+    const next = {
+      id: null,
+      kind: scalar(element[1]),
+      heading: null,
+      required: false,
+    };
+    form.fields.push(next);
+    return next;
+  }
+  if (field) applyBodyFieldLine(field, line);
+  return field;
+}
+
+function applyFormLine(state, line) {
+  const top = line.match(/^([a-z_]+):(.*)$/);
+  if (top) {
+    const [, key, rest] = top;
+    state.list = rest.trim() === "" ? key : null;
+    if (state.list === null) state.form[key] = scalar(rest);
+    return;
+  }
+  if (state.list === "labels") {
+    const item = line.match(/^ {2}- (.+)$/);
+    if (item) state.form.labels.push(scalar(item[1]));
+    return;
+  }
+  if (state.list === "body") {
+    state.field = applyBodyLine(state.form, state.field, line);
+  }
+}
+
 export function parseForm(text) {
-  const form = { type: null, labels: [], fields: [] };
-  let list = null;
-  let field = null;
+  const state = {
+    form: { type: null, labels: [], fields: [] },
+    list: null,
+    field: null,
+  };
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
-    const top = line.match(/^([a-z_]+):(.*)$/);
-    if (top) {
-      const [, key, rest] = top;
-      list = rest.trim() === "" ? key : null;
-      if (list === null) form[key] = scalar(rest);
-      continue;
-    }
-    if (list === "labels") {
-      const item = line.match(/^ {2}- (.+)$/);
-      if (item) form.labels.push(scalar(item[1]));
-      continue;
-    }
-    if (list !== "body") continue;
-    const element = line.match(/^ {2}- type: (.+)$/);
-    if (element) {
-      field = { id: null, kind: scalar(element[1]), heading: null, required: false };
-      form.fields.push(field);
-      continue;
-    }
-    const id = line.match(/^ {4}id: (.+)$/);
-    const label = line.match(/^ {6}label: (.+)$/);
-    const required = line.match(/^ {6}required: (.+)$/);
-    if (field && id) field.id = scalar(id[1]);
-    if (field && label) field.heading = scalar(label[1]);
-    if (field && required) field.required = scalar(required[1]) === "true";
+    applyFormLine(state, line);
   }
-  return form;
+  return state.form;
 }
 
 function expectedForm(type) {
@@ -59,7 +80,12 @@ function expectedForm(type) {
     description: type.description,
     type: type.nativeType,
     labels: type.labels,
-    fields: type.fields.map(({ id, kind, heading, required }) => ({ id, kind, heading, required })),
+    fields: type.fields.map(({ id, kind, heading, required }) => ({
+      id,
+      kind,
+      heading,
+      required,
+    })),
   };
 }
 
@@ -67,11 +93,15 @@ export function compareForm(fileName, actual, expected) {
   const drift = [];
   for (const key of ["name", "description", "type"]) {
     if ((actual[key] ?? null) !== expected[key]) {
-      drift.push(`${fileName}: ${key} ${JSON.stringify(actual[key] ?? null)} != contract ${JSON.stringify(expected[key])}`);
+      drift.push(
+        `${fileName}: ${key} ${JSON.stringify(actual[key] ?? null)} != contract ${JSON.stringify(expected[key])}`,
+      );
     }
   }
   if (JSON.stringify(actual.labels) !== JSON.stringify(expected.labels)) {
-    drift.push(`${fileName}: labels ${JSON.stringify(actual.labels)} != contract ${JSON.stringify(expected.labels)}`);
+    drift.push(
+      `${fileName}: labels ${JSON.stringify(actual.labels)} != contract ${JSON.stringify(expected.labels)}`,
+    );
   }
   const ids = (fields) => fields.map((field) => field.id).join(", ");
   if (ids(actual.fields) !== ids(expected.fields)) {
@@ -82,7 +112,9 @@ export function compareForm(fileName, actual, expected) {
     const have = actual.fields[index];
     for (const key of ["kind", "heading", "required"]) {
       if (have[key] !== want[key]) {
-        drift.push(`${fileName}: field ${want.id} ${key} ${JSON.stringify(have[key])} != contract ${JSON.stringify(want[key])}`);
+        drift.push(
+          `${fileName}: field ${want.id} ${key} ${JSON.stringify(have[key])} != contract ${JSON.stringify(want[key])}`,
+        );
       }
     }
   });
@@ -111,7 +143,9 @@ export function collectDrift(contract, forms) {
 
 export async function readForms(repoRoot) {
   const dir = path.join(repoRoot, FORMS_DIR);
-  const names = (await readdir(dir)).filter((name) => /\.ya?ml$/.test(name) && !OWNED_HERE.has(name));
+  const names = (await readdir(dir)).filter(
+    (name) => /\.ya?ml$/.test(name) && !OWNED_HERE.has(name),
+  );
   const forms = {};
   for (const name of names) forms[name] = await readFile(path.join(dir, name), "utf8");
   return forms;
@@ -130,7 +164,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       process.stderr.write(`${CONTRACT_FOOTER}\n`);
       process.exit(1);
     }
-    process.stdout.write(`issue-form-drift: ${Object.keys(forms).length} forms match ${CONTRACT_PATH}\n`);
+    process.stdout.write(
+      `issue-form-drift: ${Object.keys(forms).length} forms match ${CONTRACT_PATH}\n`,
+    );
   } catch (error) {
     process.stderr.write(`issue-form-drift: ${error.message}\n`);
     process.exit(1);
