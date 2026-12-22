@@ -21,7 +21,7 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-24.04-arm
       options-json: '{"managed-files-guard":true}'
       filters: |
         actionlint:
@@ -145,8 +145,9 @@ jobs:
     name: Validate Schemas
     needs: run-checks
     if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"schemas":"false"') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
+    cache-mode: none
     permissions:
       contents: read
     steps:
@@ -193,8 +194,9 @@ jobs:
     name: Check PR Sections
     needs: run-checks
     if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"pr-sections":"false"') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 15
+    cache-mode: none
     permissions:
       contents: read
     steps:
@@ -211,8 +213,9 @@ jobs:
     name: Check Issue Forms
     needs: run-checks
     if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"issue-forms":"false"') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 15
+    cache-mode: none
     permissions:
       contents: read
     steps:
@@ -227,7 +230,7 @@ jobs:
 
   check-repo-rules:
     name: Check Repo Rules
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
       contents: read
@@ -257,7 +260,7 @@ jobs:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-24.04-arm
       paths: .
       fail-on-severity: low
 
@@ -267,6 +270,7 @@ jobs:
     needs: [run-checks, validate-schemas, check-pr-sections, check-issue-forms, check-repo-rules, pr-audit-workflows]
     runs-on: ubuntu-slim
     timeout-minutes: 3
+    cache-mode: none
     permissions:
       contents: read
     steps:
