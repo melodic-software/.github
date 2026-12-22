@@ -27,7 +27,8 @@ because it 404s outside the organization).
   `standards`), `biome.json`, `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
   `standards`).
-- **Convention config**:
+- **Convention & review config**:
+  `docs/review/policy.md`,
   `docs/conventions/source-control.yaml`,
   `docs/conventions/source-control/commit-convention.yml` (synced),
   `docs/conventions/work-items.yaml`, `docs/conventions/comment-policy.yaml`,
