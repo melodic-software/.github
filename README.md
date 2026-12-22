@@ -27,12 +27,9 @@ because it 404s outside the organization).
   `standards`), `biome.json`, `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
   `standards`).
-- **Agent & convention config**: `AGENTS.md`, `CLAUDE.md`,
+- **Convention config**:
   `docs/conventions/source-control.yaml`,
   `docs/conventions/source-control/commit-convention.yml` (synced),
   `docs/conventions/work-items.yaml`, `docs/conventions/comment-policy.yaml`,
   `docs/conventions/comment-policy.org.yaml` (synced), and
   `docs/conventions/ecosystems/*.yaml`.
-- **Local & Cloud Agent runner**: `.cursor/` (`.cursor/environment.json`,
-  `.cursor/install.sh`, `.cursor/check.sh`, `.cursor/gitleaks-tracked.sh`, and
-  their tests).

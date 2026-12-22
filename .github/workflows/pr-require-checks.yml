@@ -28,13 +28,11 @@ jobs:
           .github/**
         ast-grep:
           .github/scripts/**
-          .cursor/**
           **/*.js
           **/*.mjs
           **/*.ts
         biome:
           .github/scripts/**
-          .cursor/**
           **/*.js
           **/*.mjs
           **/*.ts
@@ -44,10 +42,7 @@ jobs:
           **/*
         comment-lint:
           .github/**
-          .cursor/**
           docs/conventions/**
-          AGENTS.md
-          CLAUDE.md
           **/*.sh
           **/*.bash
           **/*.mjs
@@ -92,8 +87,6 @@ jobs:
         policy-ratchets:
           .github/**
           automation.json
-          AGENTS.md
-          CLAUDE.md
           **/*.md
         pr-sections:
           docs/conventions/source-control.yaml
@@ -112,11 +105,9 @@ jobs:
           automation.json
           .github/**
         shellcheck:
-          .cursor/**
           **/*.sh
           **/*.bash
         shfmt:
-          .cursor/**
           **/*.sh
           **/*.bash
         tombi:
@@ -239,14 +230,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Install gitleaks for tracked-scan test
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          path: .cursor/gitleaks-tracked.sh
-      - name: Test tracked-only gitleaks scan
-        run: node --test .cursor/gitleaks-tracked.test.mjs
-      - name: Test cursor install prefix
-        run: bash .cursor/install-prefix.test.sh
       - name: Test the repo-rules checker
         run: node --test .github/scripts/check-repo-rules.test.mjs
       - name: Check repository rules

@@ -187,7 +187,7 @@ describe("checkUnlinkedPrivateRepos", () => {
         "See [`github-iac`](https://github.com/melodic-software/github-iac).",
         "File: https://github.com/melodic-software/github-iac/blob/main/index.ts",
       ].join("\n"),
-      "CLAUDE.md": "Bare upper: HTTPS://GITHUB.COM/MELODIC-SOFTWARE/GITHUB-IAC#rules\n",
+      "CONTRIBUTING.md": "Bare upper: HTTPS://GITHUB.COM/MELODIC-SOFTWARE/GITHUB-IAC#rules\n",
     };
     const errors = checkUnlinkedPrivateRepos(files);
     assert.equal(errors.length, 3);
@@ -196,7 +196,7 @@ describe("checkUnlinkedPrivateRepos", () => {
       [
         { file: "README.md", line: 1 },
         { file: "README.md", line: 2 },
-        { file: "CLAUDE.md", line: 1 },
+        { file: "CONTRIBUTING.md", line: 1 },
       ],
     );
     assert.match(errors[0].message, /github-iac/);
@@ -276,7 +276,7 @@ describe("checkReadmeInventory", () => {
       "- `melodic-software/*`, `standards`, `ci-workflows`, `github-iac`, `MD041`, `Closes #`",
       "- `tracker`, `suppressions`, `remotes:`, `lefthook install`, `install`, `MELODIC_HYGIENE_SYSTEM=1`",
       "- `/usr/local/bin`, `~/.local/bin`, `ci-status`, `check-pr-sections`, `check-issue-forms`",
-      "- [`components/code-review-rules/`](https://github.com/melodic-software/standards/blob/main/components/code-review-rules/README.md)",
+      "- [`components/comment-policy/`](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md)",
       "- Optional `.claude/cloud-bootstrap.local.sh` and `docs/conventions/work-items.local.yaml`",
       "- External (`lefthook-remote.yml`)",
     ].join("\n");
@@ -329,17 +329,17 @@ describe("checkTrackedTestsExecuted", () => {
     const tracked = [
       "README.md",
       ".github/scripts/check-repo-rules.test.mjs",
-      ".cursor/gitleaks-tracked.test.mjs",
-      ".cursor/install-prefix.test.sh",
+      ".github/scripts/extra.test.mjs",
+      ".github/scripts/helper.test.sh",
     ];
     const workflow = [
       "jobs:",
       "  shellcheck:",
       "    steps:",
-      "      - run: bash .cursor/install-prefix.test.sh",
+      "      - run: bash .github/scripts/helper.test.sh",
       "  check-repo-rules:",
       "    steps:",
-      "      - run: node --test .github/scripts/check-repo-rules.test.mjs .cursor/gitleaks-tracked.test.mjs",
+      "      - run: node --test .github/scripts/check-repo-rules.test.mjs .github/scripts/extra.test.mjs",
     ].join("\n");
     assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), []);
   });
@@ -347,22 +347,22 @@ describe("checkTrackedTestsExecuted", () => {
   it("fails when a tracked test file is missing or only commented out", () => {
     const tracked = [
       ".github/scripts/check-repo-rules.test.mjs",
-      ".cursor/install-prefix.test.sh",
-      ".cursor/gitleaks-tracked.test.mjs",
-      ".cursor/foo.test.mjs",
+      ".github/scripts/helper.test.sh",
+      ".github/scripts/extra.test.mjs",
+      ".github/scripts/foo.test.mjs",
     ];
     const workflow = [
       "jobs:",
       "  test:",
       "    steps:",
       "      - run: node --test .github/scripts/check-repo-rules.test.mjs",
-      "      # - run: bash .cursor/install-prefix.test.sh",
-      "      - run: node --test .cursor/not-foo.test.mjs",
+      "      # - run: bash .github/scripts/helper.test.sh",
+      "      - run: node --test .github/scripts/not-foo.test.mjs",
     ].join("\n");
     assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), [
-      ".cursor/install-prefix.test.sh",
-      ".cursor/gitleaks-tracked.test.mjs",
-      ".cursor/foo.test.mjs",
+      ".github/scripts/helper.test.sh",
+      ".github/scripts/extra.test.mjs",
+      ".github/scripts/foo.test.mjs",
     ]);
   });
 });
