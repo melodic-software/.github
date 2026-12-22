@@ -13,11 +13,6 @@ workflows:
         - 'actions/checkout@v7'
         - 'melodic-software/ci-workflows@main'
 dependencies:
-    'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9':
-        ref: 'v6.1.0'
-        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        owner_id: 44036562
-        repo_id: 215566462
     'actions/checkout@v7':
         ref: 'v7'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -30,9 +25,8 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-c605f8576b7ef75b2f116cbbab6374799a858fab'
+        commit: 'sha1-f9b3bc581bccf1712ec2dbbf65011e8a7a87a0d4'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
-            - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
             - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
