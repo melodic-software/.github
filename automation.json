@@ -19,6 +19,13 @@
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "markdownExtraGlobs": ".github/**/*.md"
     },
+    "codeql": {
+      "languages": ["actions", "javascript-typescript"]
+    },
+    "prContract": {
+      "draft": "allow",
+      "exemptAuthors": []
+    },
     "ratchets": {
       "mode": "enforcing",
       "maxInlineRunLines": 3,
