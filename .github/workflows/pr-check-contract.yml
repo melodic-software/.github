@@ -17,6 +17,7 @@ jobs:
     name: PR Check Contract
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       contents: read
       pull-requests: write
@@ -25,4 +26,4 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main
         with:
           draft: allow
-          options-json: '{}'
+          options-json: '{"exempt-authors":"dependabot[bot],melodic-standards-sync[bot]"}'
