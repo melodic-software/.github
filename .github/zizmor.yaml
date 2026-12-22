@@ -1,0 +1,5 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      - on-pull-request-unblock.yml
+      - on-red-main-recovery.yml
