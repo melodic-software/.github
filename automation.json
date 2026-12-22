@@ -24,7 +24,7 @@
     },
     "prContract": {
       "draft": "allow",
-      "exemptAuthors": []
+      "exemptAuthors": ["dependabot[bot]", "melodic-standards-sync[bot]"]
     },
     "ratchets": {
       "mode": "enforcing",
@@ -55,8 +55,6 @@
           "capabilityTier": "frontier"
         },
         "effort": "medium",
-        "mode": "enforcing",
-        "escalateOn": ["findings"],
         "maxTurns": 25
       },
       "security-review": {
@@ -65,23 +63,25 @@
           "capabilityTier": "frontier"
         },
         "effort": "high",
-        "mode": "enforcing",
-        "escalateOn": ["findings"],
         "maxTurns": 25
       }
     }
   },
   "stages": {
     "code-review": {
-      "enabled": true
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
     },
     "security-review": {
-      "enabled": true
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
     },
     "merge-risk": {
       "enabled": true
     },
-    "specVerify": {
+    "spec-verify": {
       "enabled": false,
       "mode": "off"
     },
