@@ -9,7 +9,7 @@ const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
 const SOURCE_CONTROL_HEADING = "pr_body_required_sections";
 const CONTRACT_FOOTER =
   "The synced .github/PULL_REQUEST_TEMPLATE.md comes from melodic-software/standards " +
-  "components/pr-convention-policy/policy.json (ADR-0008). " +
+  "components/pr-convention-policy/policy.json. " +
   "Update docs/conventions/source-control.yaml to match, or change the contract upstream.";
 
 export class DriftError extends Error {
