@@ -1,5 +1,0 @@
-{
-  "name": ".github community-health",
-  "user": "ubuntu",
-  "install": "MELODIC_HYGIENE_SYSTEM=1 bash .cursor/install.sh"
-}
