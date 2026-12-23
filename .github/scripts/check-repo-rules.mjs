@@ -7,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml";
 const USES_LINE = /^\s*(?:-\s+)?uses:\s*['"]?([^\s'"#]+)['"]?(?:\s*(#.*))?$/;
-const FIRST_PARTY_MAIN = /^melodic-software\/[^@]+@main$/;
 const SHA_PIN = /^[^@\s]+@[0-9a-f]{40}$/i;
 const SEMVER_TAG_COMMENT = /^#\s*v\d+\.\d+\.\d+(?:\s|$)/;
 const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
@@ -60,7 +59,6 @@ function indentOf(line) {
 }
 
 function validateActionPinLine(file, rawLine, lineNumber) {
-  if (rawLine.trimStart().startsWith("#")) return null;
   const match = rawLine.match(USES_LINE);
   if (!match) return null;
   const ref = match[1];
@@ -69,7 +67,6 @@ function validateActionPinLine(file, rawLine, lineNumber) {
     ref.startsWith("./") ||
     ref.startsWith("$/") ||
     ref.startsWith("docker://") ||
-    FIRST_PARTY_MAIN.test(ref) ||
     !SHA_PIN.test(ref) ||
     SEMVER_TAG_COMMENT.test(comment)
   ) {
@@ -100,12 +97,6 @@ export function checkActionPinComments(workflowFiles) {
   return errors;
 }
 
-function skipYamlBlockScalar(indent, blockScalarIndent) {
-  if (blockScalarIndent === null) return { skipped: false, next: null };
-  if (indent > blockScalarIndent) return { skipped: true, next: blockScalarIndent };
-  return { skipped: false, next: null };
-}
-
 function scanActiveYamlLines(lines, startIndex, endIndex) {
   const active = [];
   let blockScalarIndent = null;
@@ -114,9 +105,9 @@ function scanActiveYamlLines(lines, startIndex, endIndex) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
     const indent = indentOf(rawLine);
-    const scalarState = skipYamlBlockScalar(indent, blockScalarIndent);
-    blockScalarIndent = scalarState.next;
-    if (scalarState.skipped || trimmed.startsWith("#")) continue;
+    if (blockScalarIndent !== null && indent > blockScalarIndent) continue;
+    blockScalarIndent = null;
+    if (trimmed.startsWith("#")) continue;
     active.push({ index: i, trimmed, indent });
     if (BLOCK_SCALAR_HEADER.test(trimmed)) blockScalarIndent = indent;
   }
@@ -126,7 +117,6 @@ function scanActiveYamlLines(lines, startIndex, endIndex) {
 function parseWorkflowJobs(lines, jobsStartIndex) {
   const jobs = [];
   let jobIndent = null;
-  let jobsEndIndex = lines.length;
 
   for (const { index, trimmed, indent } of scanActiveYamlLines(
     lines,
@@ -134,17 +124,16 @@ function parseWorkflowJobs(lines, jobsStartIndex) {
     lines.length,
   )) {
     if (indent === 0) {
-      jobsEndIndex = index;
+      if (jobs.length > 0) jobs.at(-1).endIndex = index;
       break;
     }
     jobIndent ??= indent;
     if (indent !== jobIndent) continue;
     const jobMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
     if (!jobMatch) continue;
-    if (jobs.length > 0) jobs[jobs.length - 1].endIndex = index;
-    jobs.push({ id: jobMatch[1], line: index + 1, startIndex: index, endIndex: jobsEndIndex });
+    if (jobs.length > 0) jobs.at(-1).endIndex = index;
+    jobs.push({ id: jobMatch[1], line: index + 1, startIndex: index, endIndex: lines.length });
   }
-  if (jobs.length > 0) jobs[jobs.length - 1].endIndex = jobsEndIndex;
   return jobs;
 }
 
@@ -306,13 +295,9 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   return errors;
 }
 
-function nextFenceState(fenceChar, line) {
-  const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
-  if (!fenceMatch) return { changed: false, fenceChar };
-  const marker = fenceMatch[1][0];
-  if (fenceChar === null) return { changed: true, fenceChar: marker };
-  if (fenceChar === marker) return { changed: true, fenceChar: null };
-  return { changed: true, fenceChar };
+function nextFenceChar(fenceChar, marker) {
+  if (fenceChar === null) return marker;
+  return fenceChar === marker ? null : fenceChar;
 }
 
 function scanMarkdownForPrivateRepos(file, text, matchers) {
@@ -321,9 +306,12 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
   let fenceChar = null;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
-    const fence = nextFenceState(fenceChar, line);
-    fenceChar = fence.fenceChar;
-    if (fence.changed || fenceChar !== null) continue;
+    const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1][0];
+    if (marker) {
+      fenceChar = nextFenceChar(fenceChar, marker);
+      continue;
+    }
+    if (fenceChar !== null) continue;
     for (const { repo, pattern } of matchers) {
       if (pattern.test(line)) {
         errors.push({
@@ -359,6 +347,10 @@ export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos = PRIVATE_
   return errors;
 }
 
+function isGlobPattern(text) {
+  return text.includes("*") || text.includes("?");
+}
+
 function globToRegExp(pattern) {
   let regex = "^";
   for (let i = 0; i < pattern.length; i += 1) {
@@ -373,7 +365,7 @@ function globToRegExp(pattern) {
     } else if (ch === "?") {
       regex += "[^/]";
     } else {
-      regex += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      regex += escapeRegExp(ch);
     }
   }
   regex += "$";
@@ -400,7 +392,7 @@ export function extractInventorySection(readmeText) {
 function isInventoryToken(token) {
   if (!token || /\s/.test(token)) return false;
   if (token.startsWith("#") || token.startsWith("@") || token.startsWith("-")) return false;
-  if ((token.includes("*") || token.includes("?")) && !token.includes("/")) return false;
+  if (isGlobPattern(token) && !token.includes("/")) return false;
   return true;
 }
 
@@ -439,34 +431,19 @@ export function parseInventoryEntries(sectionText) {
   return entries;
 }
 
-function entryMatchesTracked(entry, trackedFiles, trackedSet) {
-  if (entry.includes("*") || entry.includes("?")) {
+function inventoryMatcher(entry) {
+  if (isGlobPattern(entry)) {
     const re = globToRegExp(entry);
-    return trackedFiles.some((file) => re.test(file));
+    return (file) => re.test(file);
   }
-  if (entry.endsWith("/")) {
-    return trackedFiles.some((file) => file.startsWith(entry));
-  }
-  if (entry.includes("/") || entry.startsWith(".")) {
-    return trackedSet.has(entry);
-  }
-  return trackedSet.has(entry) || trackedFiles.some((file) => file.endsWith(`/${entry}`));
+  if (entry.endsWith("/")) return (file) => file.startsWith(entry);
+  return (file) => file === entry;
 }
 
-function classifyInventoryEntries(entries) {
-  const exact = new Set();
-  const dirs = [];
-  const globs = [];
-  for (const entry of entries) {
-    if (entry.includes("*") || entry.includes("?")) {
-      globs.push(globToRegExp(entry));
-    } else if (entry.endsWith("/")) {
-      dirs.push(entry);
-    } else {
-      exact.add(entry);
-    }
-  }
-  return { exact, dirs, globs };
+function isStaleEntry(entry, trackedFiles) {
+  if (trackedFiles.some(inventoryMatcher(entry))) return false;
+  const isBareName = !entry.includes("/") && !entry.startsWith(".");
+  return !(isBareName && trackedFiles.some((file) => file.endsWith(`/${entry}`)));
 }
 
 /**
@@ -489,23 +466,12 @@ export function checkReadmeInventory(
   }
   const optionalSet = new Set(optionalUntracked);
   const entries = parseInventoryEntries(section);
-  const { exact, dirs, globs } = classifyInventoryEntries(entries);
+  const matchers = entries.map(inventoryMatcher);
 
-  const issues = [];
-  for (const file of trackedFiles) {
-    const covered =
-      exact.has(file) ||
-      dirs.some((dir) => file.startsWith(dir)) ||
-      globs.some((re) => re.test(file));
-    if (!covered) issues.push(file);
-  }
-
-  const trackedSet = new Set(trackedFiles);
-  const seenStale = new Set();
-  for (const entry of entries) {
-    if (!isRepoPathToken(entry) || optionalSet.has(entry) || seenStale.has(entry)) continue;
-    if (!entryMatchesTracked(entry, trackedFiles, trackedSet)) {
-      seenStale.add(entry);
+  const issues = trackedFiles.filter((file) => !matchers.some((matches) => matches(file)));
+  for (const entry of new Set(entries)) {
+    if (!isRepoPathToken(entry) || optionalSet.has(entry)) continue;
+    if (isStaleEntry(entry, trackedFiles)) {
       issues.push(`README.md: stale inventory entry matches no tracked file: ${entry}`);
     }
   }
@@ -545,6 +511,14 @@ function listTrackedFiles(repoRoot) {
   return out.split("\0").filter(Boolean);
 }
 
+async function readTextFiles(repoRoot, files) {
+  const texts = {};
+  for (const file of files) {
+    texts[file] = await readFile(path.join(repoRoot, file), "utf8");
+  }
+  return texts;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
   try {
@@ -554,20 +528,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         (file.startsWith(".github/workflows/") || file.startsWith(".github/actions/")) &&
         /\.ya?ml$/.test(file),
     );
-    const workflowFiles = {};
-    for (const file of workflowPaths) {
-      workflowFiles[file] = await readFile(path.join(repoRoot, file), "utf8");
-    }
+    const workflowFiles = await readTextFiles(repoRoot, workflowPaths);
     const pinErrors = checkActionPinComments(workflowFiles);
 
     const requireChecksText = workflowFiles[REQUIRE_CHECKS_WORKFLOW] ?? "";
     const ciStatusErrors = checkCiStatusNeeds(requireChecksText);
 
     const markdownPaths = tracked.filter((file) => /\.md$/i.test(file));
-    const markdownFiles = {};
-    for (const file of markdownPaths) {
-      markdownFiles[file] = await readFile(path.join(repoRoot, file), "utf8");
-    }
+    const markdownFiles = await readTextFiles(repoRoot, markdownPaths);
     const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles);
 
     const readmeText =
@@ -576,39 +544,27 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 
     const unexecutedTests = checkTrackedTestsExecuted(tracked, requireChecksText);
 
-    let failed = false;
-    for (const err of pinErrors) {
-      failed = true;
-      process.stderr.write(`::error file=${err.file},line=${err.line}::${err.message}\n`);
-    }
-    for (const err of ciStatusErrors) {
-      failed = true;
-      process.stderr.write(
-        `::error file=${REQUIRE_CHECKS_WORKFLOW},line=${err.line}::${err.message}\n`,
-      );
-    }
-    for (const err of privateRepoErrors) {
-      failed = true;
-      process.stderr.write(`::error file=${err.file},line=${err.line}::${err.message}\n`);
-    }
-    for (const item of inventoryIssues) {
-      failed = true;
-      if (item.startsWith("README.md:")) {
-        process.stderr.write(`::error file=README.md::${item}\n`);
-      } else {
-        process.stderr.write(
-          `::error file=README.md::tracked file not covered by README.md "What's here" inventory: ${item}\n`,
-        );
-      }
-    }
-    for (const testFile of unexecutedTests) {
-      failed = true;
-      process.stderr.write(
-        `::error file=${REQUIRE_CHECKS_WORKFLOW}::tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}\n`,
-      );
+    const annotations = [
+      ...pinErrors,
+      ...ciStatusErrors.map((err) => ({ file: REQUIRE_CHECKS_WORKFLOW, ...err })),
+      ...privateRepoErrors,
+      ...inventoryIssues.map((item) => ({
+        file: "README.md",
+        message: item.startsWith("README.md:")
+          ? item
+          : `tracked file not covered by README.md "What's here" inventory: ${item}`,
+      })),
+      ...unexecutedTests.map((testFile) => ({
+        file: REQUIRE_CHECKS_WORKFLOW,
+        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}`,
+      })),
+    ];
+    for (const { file, line, message } of annotations) {
+      const position = line === undefined ? "" : `,line=${line}`;
+      process.stderr.write(`::error file=${file}${position}::${message}\n`);
     }
 
-    if (failed) {
+    if (annotations.length > 0) {
       process.exit(1);
     }
     process.stdout.write(

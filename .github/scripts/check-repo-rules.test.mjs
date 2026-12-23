@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   ADVISORY_JOBS,
@@ -157,6 +162,22 @@ describe("checkCiStatusNeeds", () => {
     assert.match(errors[0].message, /join\(needs\.\*\.result, ' '\)/);
   });
 
+  it("ends the last job at the next top-level key", () => {
+    const workflow = [
+      "jobs:",
+      "  ci-status:",
+      "    needs: []",
+      "env:",
+      `  results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+    ].join("\n");
+    assert.deepEqual(checkCiStatusNeeds(workflow), [
+      {
+        line: 2,
+        message: "ci-status job must pass results containing \"join(needs.*.result, ' ')\"",
+      },
+    ]);
+  });
+
   it("fails when ci-status job is missing", () => {
     const workflow = ["jobs:", "  lint:", "    runs-on: ubuntu-latest"].join("\n");
     const errors = checkCiStatusNeeds(workflow);
@@ -200,6 +221,15 @@ describe("checkUnlinkedPrivateRepos", () => {
       ],
     );
     assert.match(errors[0].message, /github-iac/);
+  });
+
+  it("keeps a fence open across the other marker and resumes scanning after it closes", () => {
+    const link = "https://github.com/melodic-software/github-iac";
+    const text = ["~~~", "```", link, "~~~", link].join("\n");
+    assert.deepEqual(
+      checkUnlinkedPrivateRepos({ "a.md": text }).map((e) => e.line),
+      [5],
+    );
   });
 
   it("respects custom privateRepos parameter", () => {
@@ -317,6 +347,20 @@ describe("checkReadmeInventory", () => {
     }
   });
 
+  it("accepts a bare filename as not stale without letting it cover a nested file", () => {
+    const readme = ["## What's here", "", "- `README.md`, `config.yml`"].join("\n");
+    assert.deepEqual(checkReadmeInventory(readme, ["README.md", ".github/config.yml"]), [
+      ".github/config.yml",
+    ]);
+  });
+
+  it("reports a repeated stale entry once", () => {
+    const readme = ["## What's here", "", "- `README.md`, `gone.md`, `gone.md`"].join("\n");
+    assert.deepEqual(checkReadmeInventory(readme, ["README.md"]), [
+      "README.md: stale inventory entry matches no tracked file: gone.md",
+    ]);
+  });
+
   it("fails when README.md lacks the What's here heading", () => {
     const result = checkReadmeInventory("# .github\n\nNo inventory.\n", ["README.md"]);
     assert.equal(result.length, 1);
@@ -364,5 +408,82 @@ describe("checkTrackedTestsExecuted", () => {
       ".github/scripts/extra.test.mjs",
       ".github/scripts/foo.test.mjs",
     ]);
+  });
+});
+
+describe("command line", () => {
+  const workflowPath = ".github/workflows/pr-require-checks.yml";
+  const ciStatus = [
+    "  ci-status:",
+    "    needs: []",
+    "    steps:",
+    "      - with:",
+    `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+  ];
+
+  function runInRepo(t, files) {
+    const root = mkdtempSync(path.join(tmpdir(), "check-repo-rules-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const script = path.join(root, ".github/scripts/check-repo-rules.mjs");
+    cpSync(fileURLToPath(new URL("./check-repo-rules.mjs", import.meta.url)), script);
+    for (const [file, text] of Object.entries(files)) {
+      const target = path.join(root, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, text);
+    }
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+    );
+    execFileSync("git", ["init", "--quiet"], { cwd: root, env });
+    execFileSync("git", ["add", "--all"], { cwd: root, env });
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script], {
+      env,
+      encoding: "utf8",
+    });
+    return { status, stdout, stderr };
+  }
+
+  it("prints one annotation per violation in rule order and exits 1", (t) => {
+    const result = runInRepo(t, {
+      [workflowPath]: [
+        "jobs:",
+        "  lint:",
+        "    steps:",
+        `      - uses: actions/checkout@${VALID_SHA}`,
+        ...ciStatus,
+      ].join("\n"),
+      "README.md": [
+        "https://github.com/melodic-software/github-iac",
+        "## What's here",
+        "- `README.md`, `.github/`, `gone.md`",
+      ].join("\n"),
+      "extra.test.mjs": "",
+    });
+    assert.deepEqual(result, {
+      status: 1,
+      stdout: "",
+      stderr: [
+        `::error file=${workflowPath},line=4::SHA-pinned action "actions/checkout@${VALID_SHA}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got none)`,
+        `::error file=${workflowPath},line=2::job "lint" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
+        '::error file=README.md,line=1::must not link to private repository "github-iac" (404s for readers outside the org)',
+        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs',
+        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md",
+        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs`,
+        "",
+      ].join("\n"),
+    });
+  });
+
+  it("prints a summary and exits 0 when the repository is clean", (t) => {
+    const result = runInRepo(t, {
+      [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
+      "README.md": ["## What's here", "- `README.md`, `.github/`"].join("\n"),
+    });
+    assert.deepEqual(result, {
+      status: 0,
+      stdout:
+        "check-repo-rules: 1 workflow/action files, 1 markdown files, and 3 tracked files clean\n",
+      stderr: "",
+    });
   });
 });
