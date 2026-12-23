@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -17,6 +17,9 @@ import {
 } from "./pr-section-drift.mjs";
 
 const SCRIPT_PATH = fileURLToPath(new URL("./pr-section-drift.mjs", import.meta.url));
+const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
+const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
+const SECTIONS = ["Summary", "Fix", "Verification", "Related"];
 
 function sourceControl(...names) {
   return [
@@ -40,23 +43,22 @@ function template(...names) {
   ].join("\n");
 }
 
-async function withTempRepo(files, fn) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "pr-section-drift-"));
-  try {
-    for (const [relativePath, content] of Object.entries(files)) {
-      const fullPath = path.join(dir, relativePath);
-      await mkdir(path.dirname(fullPath), { recursive: true });
-      await writeFile(fullPath, content, "utf8");
-    }
-    return await fn(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+function runInRepo(t, files) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "pr-section-drift-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [file, text] of Object.entries(files)) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, text);
   }
+  return spawnSync(process.execPath, [SCRIPT_PATH, root], { encoding: "utf8" });
 }
 
-function runCli(repoRoot) {
-  return spawnSync(process.execPath, [SCRIPT_PATH, repoRoot], {
-    encoding: "utf8",
+function assertDriftError(fn, pattern) {
+  assert.throws(fn, (error) => {
+    assert.ok(error instanceof DriftError);
+    assert.match(error.message, pattern);
+    return true;
   });
 }
 
@@ -113,17 +115,16 @@ describe("parseTemplateHeadings", () => {
   });
 
   it("fails loud with DriftError when no uncommented ## headings exist", () => {
-    assert.throws(
+    assertDriftError(
       () => parseTemplateHeadings("<!--\n## Commented Only\n-->\n# Title\n", "fixture"),
-      (error) => error instanceof DriftError && /no uncommented `## ` headings/.test(error.message),
+      /no uncommented `## ` headings/,
     );
   });
 
   it("fails loud with DriftError when a ## heading is repeated", () => {
-    assert.throws(
+    assertDriftError(
       () => parseTemplateHeadings("## Alpha\n\n## Beta\n\n## Alpha\n", "fixture"),
-      (error) =>
-        error instanceof DriftError && /repeated `## ` headings: Alpha/.test(error.message),
+      /repeated `## ` headings: Alpha/,
     );
   });
 });
@@ -139,49 +140,39 @@ describe("parseSourceControlSections", () => {
   });
 
   it("fails with DriftError when the key is missing", () => {
-    assert.throws(
+    assertDriftError(
       () => parseSourceControlSections("other:\n  - Alpha\n"),
-      (error) =>
-        error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
+      /no top-level pr_body_required_sections/,
     );
   });
 
   it("ignores a nested key of the same name", () => {
-    assert.throws(
+    assertDriftError(
       () => parseSourceControlSections("other:\n  pr_body_required_sections:\n    - Alpha\n"),
-      (error) =>
-        error instanceof DriftError && /no top-level pr_body_required_sections/.test(error.message),
+      /no top-level pr_body_required_sections/,
     );
   });
 
   it("fails with DriftError when the list is empty", () => {
-    assert.throws(
+    assertDriftError(
       () => parseSourceControlSections("pr_body_required_sections:\nnext: x\n"),
-      (error) => error instanceof DriftError && /carries no list items/.test(error.message),
+      /carries no list items/,
     );
   });
 
   it("fails with DriftError when the key appears twice", () => {
     const text = `${sourceControl("Alpha")}pr_body_required_sections:\n  - Beta\n`;
-    assert.throws(
-      () => parseSourceControlSections(text),
-      (error) => error instanceof DriftError && /appears more than once/.test(error.message),
-    );
+    assertDriftError(() => parseSourceControlSections(text), /appears more than once/);
   });
 });
 
 describe("collectDrift", () => {
-  const templateHeadings = ["Summary", "Fix", "Verification", "Related"];
-
   it("returns empty array when source-control sections match template headings in order", () => {
-    assert.deepEqual(
-      collectDrift(templateHeadings, ["Summary", "Fix", "Verification", "Related"]),
-      [],
-    );
+    assert.deepEqual(collectDrift(SECTIONS, [...SECTIONS]), []);
   });
 
   it("reports a missing section in source-control.yaml", () => {
-    const errors = collectDrift(templateHeadings, ["Summary", "Fix", "Verification"]);
+    const errors = collectDrift(SECTIONS, ["Summary", "Fix", "Verification"]);
     assert.equal(errors.length, 1);
     assert.match(
       errors[0],
@@ -190,19 +181,13 @@ describe("collectDrift", () => {
   });
 
   it("reports an extra section in source-control.yaml", () => {
-    const errors = collectDrift(templateHeadings, [
-      "Summary",
-      "Fix",
-      "Verification",
-      "Related",
-      "Extra",
-    ]);
+    const errors = collectDrift(SECTIONS, [...SECTIONS, "Extra"]);
     assert.equal(errors.length, 1);
     assert.match(errors[0], /\[Summary, Fix, Verification, Related, Extra\]/);
   });
 
   it("reports reordered sections in source-control.yaml", () => {
-    const errors = collectDrift(templateHeadings, ["Summary", "Verification", "Fix", "Related"]);
+    const errors = collectDrift(SECTIONS, ["Summary", "Verification", "Fix", "Related"]);
     assert.equal(errors.length, 1);
     assert.match(
       errors[0],
@@ -219,89 +204,54 @@ describe("formatList", () => {
 });
 
 describe("CLI", () => {
-  it("exits 0 when source-control.yaml matches PULL_REQUEST_TEMPLATE.md", async () => {
-    await withTempRepo(
-      {
-        ".github/PULL_REQUEST_TEMPLATE.md": template("Summary", "Fix", "Verification", "Related"),
-        "docs/conventions/source-control.yaml": sourceControl(
-          "Summary",
-          "Fix",
-          "Verification",
-          "Related",
-        ),
-      },
-      (dir) => {
-        const result = runCli(dir);
-        assert.equal(result.status, 0, result.stderr);
-        assert.match(
-          result.stdout,
-          /pr-section-drift: docs\/conventions\/source-control\.yaml matches \.github\/PULL_REQUEST_TEMPLATE\.md \[Summary, Fix, Verification, Related\]/,
-        );
-        assert.equal(result.stderr, "");
-      },
+  it("exits 0 when source-control.yaml matches PULL_REQUEST_TEMPLATE.md", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS),
+      [SOURCE_CONTROL_PATH]: sourceControl(...SECTIONS),
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /pr-section-drift: docs\/conventions\/source-control\.yaml matches \.github\/PULL_REQUEST_TEMPLATE\.md \[Summary, Fix, Verification, Related\]/,
+    );
+    assert.equal(result.stderr, "");
+  });
+
+  it("exits 1 with ::error annotation on docs/conventions/source-control.yaml when sections drift", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS),
+      [SOURCE_CONTROL_PATH]: sourceControl("Summary", "Verification", "Fix", "Related"),
+    });
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      /^::error file=docs\/conventions\/source-control\.yaml::drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\] != \.github\/PULL_REQUEST_TEMPLATE\.md ## headings \[Summary, Fix, Verification, Related\]/m,
     );
   });
 
-  it("exits 1 with ::error annotation on docs/conventions/source-control.yaml when sections drift", async () => {
-    await withTempRepo(
-      {
-        ".github/PULL_REQUEST_TEMPLATE.md": template("Summary", "Fix", "Verification", "Related"),
-        "docs/conventions/source-control.yaml": sourceControl(
-          "Summary",
-          "Verification",
-          "Fix",
-          "Related",
-        ),
-      },
-      (dir) => {
-        const result = runCli(dir);
-        assert.equal(result.status, 1);
-        assert.match(
-          result.stderr,
-          /^::error file=docs\/conventions\/source-control\.yaml::drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\] != \.github\/PULL_REQUEST_TEMPLATE\.md ## headings \[Summary, Fix, Verification, Related\]/m,
-        );
-      },
-    );
+  it("exits 1 when PULL_REQUEST_TEMPLATE.md has zero uncommented headings", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: "<!-- ## Hidden -->\n",
+      [SOURCE_CONTROL_PATH]: sourceControl("Summary"),
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no uncommented `## ` headings/);
   });
 
-  it("exits 1 when PULL_REQUEST_TEMPLATE.md has zero uncommented headings", async () => {
-    await withTempRepo(
-      {
-        ".github/PULL_REQUEST_TEMPLATE.md": "<!-- ## Hidden -->\n",
-        "docs/conventions/source-control.yaml": sourceControl("Summary"),
-      },
-      (dir) => {
-        const result = runCli(dir);
-        assert.equal(result.status, 1);
-        assert.match(result.stderr, /no uncommented `## ` headings/);
-      },
-    );
+  it("exits 1 when PULL_REQUEST_TEMPLATE.md has duplicate headings", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template("Summary", "Summary"),
+      [SOURCE_CONTROL_PATH]: sourceControl("Summary"),
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /repeated `## ` headings: Summary/);
   });
 
-  it("exits 1 when PULL_REQUEST_TEMPLATE.md has duplicate headings", async () => {
-    await withTempRepo(
-      {
-        ".github/PULL_REQUEST_TEMPLATE.md": template("Summary", "Summary"),
-        "docs/conventions/source-control.yaml": sourceControl("Summary"),
-      },
-      (dir) => {
-        const result = runCli(dir);
-        assert.equal(result.status, 1);
-        assert.match(result.stderr, /repeated `## ` headings: Summary/);
-      },
-    );
-  });
-
-  it("exits 1 when a required file is missing", async () => {
-    await withTempRepo(
-      {
-        ".github/PULL_REQUEST_TEMPLATE.md": template("Summary"),
-      },
-      (dir) => {
-        const result = runCli(dir);
-        assert.equal(result.status, 1);
-        assert.match(result.stderr, /ENOENT/);
-      },
-    );
+  it("exits 1 when a required file is missing", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template("Summary"),
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ENOENT/);
   });
 });
