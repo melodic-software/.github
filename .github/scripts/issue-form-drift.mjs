@@ -132,10 +132,10 @@ export function collectDrift(contract, forms) {
     if (!byFile.has(name)) drift.push(`${name}: no contract type declares this form`);
   }
   for (const [name, type] of byFile) {
-    if (!(name in forms)) {
-      drift.push(`${name}: missing (contract type ${type.name})`);
-    } else {
+    if (name in forms) {
       drift.push(...compareForm(name, parseForm(forms[name]), expectedForm(type)));
+    } else {
+      drift.push(`${name}: missing (contract type ${type.name})`);
     }
   }
   return drift;

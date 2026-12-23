@@ -97,10 +97,10 @@ export function collectDrift(templateHeadings, sourceControlSections) {
 
 function emitErrors(messages) {
   for (const message of messages) {
-    console.error(`::error file=${SOURCE_CONTROL_PATH}::${message}`);
-    console.error(message);
+    process.stderr.write(`::error file=${SOURCE_CONTROL_PATH}::${message}\n`);
+    process.stderr.write(`${message}\n`);
   }
-  console.error(CONTRACT_FOOTER);
+  process.stderr.write(`${CONTRACT_FOOTER}\n`);
 }
 
 async function runCheck(repoRoot) {
@@ -125,11 +125,11 @@ if (invokedDirectly) {
       emitErrors(errors);
       process.exit(1);
     }
-    console.log(
-      `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(templateHeadings)}`,
+    process.stdout.write(
+      `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(templateHeadings)}\n`,
     );
   } catch (error) {
-    console.error(error.message);
+    process.stderr.write(`${error.message}\n`);
     process.exit(1);
   }
 }

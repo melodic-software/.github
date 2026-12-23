@@ -377,10 +377,10 @@ describe("checkReadmeInventory", () => {
       ".github/ISSUE_TEMPLATE/config.yml",
     ];
     assert.deepEqual(checkReadmeInventory(readmeWithNonPathTokens, tracked), []);
-    assert.deepEqual([...OPTIONAL_UNTRACKED_PATHS].sort(), [
-      ".claude/cloud-bootstrap.local.sh",
-      "docs/conventions/work-items.local.yaml",
-    ]);
+    assert.deepEqual(
+      OPTIONAL_UNTRACKED_PATHS,
+      new Set([".claude/cloud-bootstrap.local.sh", "docs/conventions/work-items.local.yaml"]),
+    );
   });
 
   it("fails on stale exact paths, dotfiles, directory prefixes, and globs", () => {
