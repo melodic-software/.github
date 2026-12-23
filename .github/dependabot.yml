@@ -9,7 +9,7 @@ updates:
     commit-message:
       prefix: build
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude:
         - actions/*
         - github/*
