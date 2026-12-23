@@ -228,12 +228,12 @@ describe("checkCiStatusNeeds", () => {
       "  ci-status:",
       "    needs: []",
       "env:",
-      `  results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+      `  options-json: '{${NEEDS_STATUS}}'`,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow), [
       {
         line: 2,
-        message: "ci-status job must pass results containing \"join(needs.*.result, ' ')\"",
+        message: "ci-status options-json must pass toJSON(needs) as needs-status",
       },
     ]);
   });
@@ -478,7 +478,7 @@ describe("command line", () => {
     "    needs: []",
     "    steps:",
     "      - with:",
-    `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+    NEEDS_STATUS_OPTION,
   ];
 
   function runInRepo(t, files) {
