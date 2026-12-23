@@ -13,14 +13,11 @@ const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
 const EXTERNAL_MARKDOWN_LINK = /\[`[^`\n]+`\]\(https?:[^)\n]*\)/g;
 const PATH_FILE_EXTENSION = /\.(?:md|yml|yaml|json|jsonc|sh|bash|mjs|js|toml|txt)$/;
 const TRACKED_TEST_FILE = /\.test\.(?:mjs|sh)$/;
-const EXTERNAL_REPO_TOKENS = new Set(["melodic-software/*", "lefthook-remote.yml"]);
+const EXTERNAL_REPO_TOKENS = new Set(["melodic-software/*"]);
 
 export const ADVISORY_JOBS = new Set();
 export const PRIVATE_UNLINKED_REPOS = ["github-iac"];
-export const OPTIONAL_UNTRACKED_PATHS = new Set([
-  ".claude/cloud-bootstrap.local.sh",
-  "docs/conventions/work-items.local.yaml",
-]);
+export const OPTIONAL_UNTRACKED_PATHS = new Set(["docs/conventions/work-items.local.yaml"]);
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -79,12 +76,6 @@ function validateActionPinLine(file, rawLine, lineNumber) {
   };
 }
 
-/**
- * Verify every 40-hex SHA-pinned `uses:` entry under `.github/workflows/` or `.github/actions/`
- * carries a `# vX.Y.Z` tag comment. First-party `melodic-software/*@main` refs are exempt.
- * @param {Record<string, string>} workflowFiles Map of repo-relative path to UTF-8 text.
- * @returns {Array<{ file: string, line: number, message: string }>}
- */
 export function checkActionPinComments(workflowFiles) {
   const errors = [];
   for (const [file, text] of Object.entries(workflowFiles)) {
@@ -253,14 +244,6 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
   return errors;
 }
 
-/**
- * Verify every non-advisory job in `pr-require-checks.yml` is listed in `ci-status.needs`,
- * `ci-status.needs` contains no duplicates or unknown job IDs, `ci-status` passes `toJSON(needs)`
- * as `needs-status`, and only a job whose `if:` reads a detection scope may pass when skipped.
- * @param {string} workflowText
- * @param {Iterable<string>} [advisoryJobs]
- * @returns {Array<{ line: number, message: string }>}
- */
 export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   const advisorySet = new Set(advisoryJobs);
   const lines = workflowText.split(/\r?\n/);
@@ -359,13 +342,6 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
   return errors;
 }
 
-/**
- * Scan Markdown files for links or bare URLs pointing to private org repositories
- * that 404 for external readers.
- * @param {Record<string, string>} markdownFiles Map of repo-relative path to UTF-8 text.
- * @param {string[]} [privateRepos]
- * @returns {Array<{ file: string, line: number, message: string }>}
- */
 export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos = PRIVATE_UNLINKED_REPOS) {
   const matchers = privateRepos.map((repo) => ({
     repo,
@@ -406,11 +382,6 @@ function globToRegExp(pattern) {
   return new RegExp(regex);
 }
 
-/**
- * Extract the `## What's here` section body from README.md.
- * @param {string} readmeText
- * @returns {string | null}
- */
 export function extractInventorySection(readmeText) {
   const lines = readmeText.split(/\r?\n/);
   const startIndex = lines.findIndex((line) => /^##\s+What's here\s*$/.test(line));
@@ -442,11 +413,6 @@ function isRepoPathToken(token) {
   );
 }
 
-/**
- * Parse inline backticked path/directory/glob entries from a Markdown section.
- * @param {string} sectionText
- * @returns {string[]}
- */
 export function parseInventoryEntries(sectionText) {
   const entries = [];
   let inFence = false;
@@ -480,15 +446,6 @@ function isStaleEntry(entry, trackedFiles) {
   return !(isBareName && trackedFiles.some((file) => file.endsWith(`/${entry}`)));
 }
 
-/**
- * Check that every tracked file is covered by an exact path, directory prefix (`dir/`),
- * or glob entry in README.md's `## What's here` section, and that no path-shaped entry
- * in that section is stale.
- * @param {string} readmeText
- * @param {string[]} trackedFiles
- * @param {Iterable<string>} [optionalUntracked]
- * @returns {string[]}
- */
 export function checkReadmeInventory(
   readmeText,
   trackedFiles,
@@ -513,13 +470,6 @@ export function checkReadmeInventory(
   return issues;
 }
 
-/**
- * Verify every tracked `*.test.mjs` and `*.test.sh` file is referenced on an uncommented
- * line in `pr-require-checks.yml`.
- * @param {string[]} trackedFiles
- * @param {string} workflowText
- * @returns {string[]}
- */
 export function checkTrackedTestsExecuted(trackedFiles, workflowText) {
   const activeLines = workflowText
     .split(/\r?\n/)

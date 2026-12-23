@@ -350,8 +350,7 @@ describe("checkReadmeInventory", () => {
       "- `tracker`, `suppressions`, `remotes:`, `lefthook install`, `install`, `MELODIC_HYGIENE_SYSTEM=1`",
       "- `/usr/local/bin`, `~/.local/bin`, `ci-status`, `check-pr-sections`, `check-issue-forms`",
       "- [`components/comment-policy/`](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md)",
-      "- Optional `.claude/cloud-bootstrap.local.sh` and `docs/conventions/work-items.local.yaml`",
-      "- External (`lefthook-remote.yml`)",
+      "- Optional `docs/conventions/work-items.local.yaml`",
     ].join("\n");
     const tracked = [
       "README.md",
@@ -362,7 +361,7 @@ describe("checkReadmeInventory", () => {
     assert.deepEqual(checkReadmeInventory(readmeWithNonPathTokens, tracked), []);
     assert.deepEqual(
       OPTIONAL_UNTRACKED_PATHS,
-      new Set([".claude/cloud-bootstrap.local.sh", "docs/conventions/work-items.local.yaml"]),
+      new Set(["docs/conventions/work-items.local.yaml"]),
     );
   });
 
