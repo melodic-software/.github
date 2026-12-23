@@ -11,8 +11,8 @@ tooling we develop with.
   repository-quality configs and engineering/review conventions, distributed to
   consuming repos and read by people and agents alike.
 - [ci-workflows](https://github.com/melodic-software/ci-workflows):
-  configurable composite actions (one per code-quality tool) and reusable GitHub
-  Actions workflows, aggregated by consumers into a single status gate.
+  configurable composite actions and reusable GitHub Actions workflows,
+  aggregated by consumers into a single status gate.
 - [ci-runner](https://github.com/melodic-software/ci-runner): an official
   Actions runner image plus a native Windows scale-set controller. Each job gets
   a fresh, one-job Docker worker.
@@ -22,10 +22,8 @@ tooling we develop with.
 
 ## How we work
 
-- The `standards` repo states the quality bar as configs and conventions that
-  people and agents both read.
-- Repositories enforce that bar by calling the same `ci-workflows`
-  actions at `@main`.
+- Repositories enforce the `standards` quality bar by calling the same
+  `ci-workflows` actions at `@main`.
 - GitHub governance is managed as infrastructure-as-code so settings are
   reviewable and reproducible.
 - AI assists implementation and review; automated checks and maintainer judgment
