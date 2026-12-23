@@ -72,7 +72,7 @@ function validateActionPinLine(file, rawLine, lineNumber) {
   return {
     file,
     line: lineNumber,
-    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"})`,
+    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"}). Fix: add the release tag of that commit. Not a fix: a tag of another commit.`,
   };
 }
 
@@ -237,7 +237,7 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
     if (scopeMap[job.id] !== gate) {
       errors.push({
         line: gate ? job.line : optionsLine,
-        message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}`,
+        message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}. Fix: make the scope-map entry name that scope, or remove the entry when it is none. Not a fix: removing the job's if: or its needs entry.`,
       });
     }
   }
@@ -249,7 +249,9 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   const lines = workflowText.split(/\r?\n/);
   const jobsStartIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
   if (jobsStartIndex === -1) {
-    return [{ line: 1, message: 'workflow is missing top-level "jobs:" block' }];
+    return [{ line: 1, message:
+          'workflow is missing top-level "jobs:" block. Fix: restore the jobs. Not a fix: renaming the workflow.',
+      }];
   }
 
   const jobs = parseWorkflowJobs(lines, jobsStartIndex);
@@ -258,7 +260,8 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     return [
       {
         line: jobsStartIndex + 1,
-        message: 'workflow is missing required "ci-status" job',
+        message:
+          'workflow is missing required "ci-status" job. Fix: restore it with every other job in its needs. Not a fix: requiring another job instead.',
       },
     ];
   }
@@ -272,7 +275,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (seenNeeds.has(entry.id)) {
       errors.push({
         line: entry.line,
-        message: `ci-status.needs contains duplicate job "${entry.id}"`,
+        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry.`,
       });
       continue;
     }
@@ -280,7 +283,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (!jobIds.has(entry.id) || entry.id === "ci-status") {
       errors.push({
         line: entry.line,
-        message: `ci-status.needs references unknown job "${entry.id}"`,
+        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone.`,
       });
     }
   }
@@ -289,7 +292,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (job.id !== "ci-status" && !seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
       errors.push({
         line: job.line,
-        message: `job "${job.id}" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
+        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: listing it in ADVISORY_JOBS.`,
       });
     }
   }
@@ -298,13 +301,13 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   if (!/"needs-status":\s*\$\{\{ toJSON\(needs\) \}\}/.test(options)) {
     errors.push({
       line: reportLine,
-      message: "ci-status options-json must pass toJSON(needs) as needs-status",
+      message: "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
     });
   }
   if (options.includes("treat-skipped-as")) {
     errors.push({
       line: reportLine,
-      message: "ci-status options-json must not set treat-skipped-as; map the job's scope instead",
+      message: "ci-status options-json must not set treat-skipped-as. Fix: remove it and map the scope of each job that may skip in scope-map. Not a fix: another value.",
     });
   }
   errors.push(...checkSkipScopes(lines, jobs, parseScopeMap(options), reportLine));
@@ -334,7 +337,7 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
         errors.push({
           file,
           line: index + 1,
-          message: `must not link to private repository "${repo}" (404s for readers outside the org)`,
+          message: `must not link to private repository "${repo}" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing the name from PRIVATE_UNLINKED_REPOS.`,
         });
       }
     }
@@ -453,7 +456,9 @@ export function checkReadmeInventory(
 ) {
   const section = extractInventorySection(readmeText);
   if (section === null) {
-    return ['README.md: missing "## What\'s here" section'];
+    return [
+      'README.md: missing "## What\'s here" section. Fix: restore it with an entry for every tracked file. Not a fix: renaming it.',
+    ];
   }
   const optionalSet = new Set(optionalUntracked);
   const entries = parseInventoryEntries(section);
@@ -463,7 +468,7 @@ export function checkReadmeInventory(
   for (const entry of new Set(entries)) {
     if (!isRepoPathToken(entry) || optionalSet.has(entry)) continue;
     if (isStaleEntry(entry, trackedFiles)) {
-      issues.push(`README.md: stale inventory entry matches no tracked file: ${entry}`);
+      issues.push(`README.md: stale inventory entry matches no tracked file: ${entry}. Fix: correct or remove the entry. Not a fix: listing it in OPTIONAL_UNTRACKED_PATHS.`);
     }
   }
 
@@ -536,11 +541,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         file: "README.md",
         message: item.startsWith("README.md:")
           ? item
-          : `tracked file not covered by README.md "What's here" inventory: ${item}`,
+          : `tracked file not covered by README.md "What's here" inventory: ${item}. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.`,
       })),
       ...unexecutedTests.map((testFile) => ({
         file: REQUIRE_CHECKS_WORKFLOW,
-        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}`,
+        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
       })),
     ];
     for (const { file, line, message } of annotations) {

@@ -216,7 +216,8 @@ describe("checkCiStatusNeeds", () => {
     assert.deepEqual(checkCiStatusNeeds(workflow), [
       {
         line: 2,
-        message: "ci-status options-json must pass toJSON(needs) as needs-status",
+        message:
+          "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
       },
     ]);
   });
@@ -399,7 +400,7 @@ describe("checkReadmeInventory", () => {
   it("reports a repeated stale entry once", () => {
     const readme = ["## What's here", "", "- `README.md`, `gone.md`, `gone.md`"].join("\n");
     assert.deepEqual(checkReadmeInventory(readme, ["README.md"]), [
-      "README.md: stale inventory entry matches no tracked file: gone.md",
+      "README.md: stale inventory entry matches no tracked file: gone.md. Fix: correct or remove the entry. Not a fix: listing it in OPTIONAL_UNTRACKED_PATHS.",
     ]);
   });
 
@@ -505,12 +506,12 @@ describe("command line", () => {
       status: 1,
       stdout: "",
       stderr: [
-        `::error file=${workflowPath},line=4::SHA-pinned action "actions/checkout@${VALID_SHA}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got none)`,
-        `::error file=${workflowPath},line=2::job "lint" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
-        '::error file=README.md,line=1::must not link to private repository "github-iac" (404s for readers outside the org)',
-        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs',
-        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md",
-        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs`,
+        `::error file=${workflowPath},line=4::SHA-pinned action "actions/checkout@${VALID_SHA}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got none). Fix: add the release tag of that commit. Not a fix: a tag of another commit.`,
+        `::error file=${workflowPath},line=2::job "lint" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: listing it in ADVISORY_JOBS.`,
+        '::error file=README.md,line=1::must not link to private repository "github-iac" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing the name from PRIVATE_UNLINKED_REPOS.',
+        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.',
+        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md. Fix: correct or remove the entry. Not a fix: listing it in OPTIONAL_UNTRACKED_PATHS.",
+        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
         "",
       ].join("\n"),
     });
