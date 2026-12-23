@@ -13,6 +13,28 @@ import {
 } from "./check-repo-rules.mjs";
 
 const VALID_SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+const NEEDS_STATUS = `"needs-status": ${"$"}{{ toJSON(needs) }}`;
+const NEEDS_STATUS_OPTION = `          options-json: '{${NEEDS_STATUS}}'`;
+
+function scopedWorkflow({ gate = "schemas", options }) {
+  return [
+    "jobs:",
+    "  run-checks:",
+    "    uses: ./checks.yml",
+    "  validate-schemas:",
+    "    needs: run-checks",
+    `    if: ${"$"}{{ !cancelled() && !contains(needs.run-checks.outputs.results, '"${gate}":"false"') }}`,
+    "    runs-on: ubuntu-latest",
+    "  ci-status:",
+    "    needs: [run-checks, validate-schemas]",
+    "    steps:",
+    "      - with:",
+    "          options-json: |",
+    "            {",
+    ...options.map((line) => `              ${line}`),
+    "            }",
+  ].join("\n");
+}
 
 describe("checkActionPinComments", () => {
   it("accepts SHA-pinned actions with # vX.Y.Z comments, tag pins, and melodic-software/*@main refs", () => {
@@ -80,7 +102,7 @@ describe("checkCiStatusNeeds", () => {
       "    steps:",
       "      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main",
       "        with:",
-      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+      NEEDS_STATUS_OPTION,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow), []);
     assert.deepEqual([...ADVISORY_JOBS], []);
@@ -99,7 +121,7 @@ describe("checkCiStatusNeeds", () => {
       "      - test",
       "    steps:",
       "      - with:",
-      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+      NEEDS_STATUS_OPTION,
     ].join("\n");
     assert.deepEqual(checkCiStatusNeeds(workflow, new Set()), []);
   });
@@ -115,7 +137,7 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint]",
       "    steps:",
       "      - with:",
-      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+      NEEDS_STATUS_OPTION,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
@@ -132,7 +154,7 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint, lint, ghost-lane]",
       "    steps:",
       "      - with:",
-      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+      NEEDS_STATUS_OPTION,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 2);
@@ -140,7 +162,7 @@ describe("checkCiStatusNeeds", () => {
     assert.ok(errors.some((e) => /unknown.*ghost-lane/i.test(e.message)));
   });
 
-  it("fails when ci-status results does not contain join(needs.*.result, ' ')", () => {
+  it("fails when ci-status does not pass toJSON(needs) as needs-status", () => {
     const workflow = [
       "jobs:",
       "  lint:",
@@ -149,12 +171,50 @@ describe("checkCiStatusNeeds", () => {
       "    needs: [lint]",
       "    steps:",
       "      - with:",
-      `          results: ${"$"}{{ needs.lint.result }}`,
+      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     ].join("\n");
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
-    assert.equal(errors[0].line, 8);
-    assert.match(errors[0].message, /join\(needs\.\*\.result, ' '\)/);
+    assert.equal(errors[0].line, 4);
+    assert.match(errors[0].message, /toJSON\(needs\)/);
+  });
+
+  it("passes when each scoped job maps to the scope that its condition reads", () => {
+    const options = [`${NEEDS_STATUS},`, '"scope-map": {', '  "validate-schemas": "schemas"', "}"];
+    assert.deepEqual(checkCiStatusNeeds(scopedWorkflow({ options })), []);
+  });
+
+  it("fails when ci-status passes every skipped job", () => {
+    const options = [
+      '"treat-skipped-as": "pass",',
+      `${NEEDS_STATUS},`,
+      '"scope-map": {"validate-schemas": "schemas"}',
+    ];
+    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /treat-skipped-as/);
+  });
+
+  it("fails when a scoped job is unmapped or mapped to another scope", () => {
+    const unmapped = checkCiStatusNeeds(scopedWorkflow({ options: [NEEDS_STATUS] }));
+    assert.equal(unmapped.length, 1);
+    assert.equal(unmapped[0].line, 4);
+    assert.match(unmapped[0].message, /validate-schemas.*\(schemas\), got none/);
+
+    const options = [`${NEEDS_STATUS},`, '"scope-map": {"validate-schemas": "schemas"}'];
+    const mismatched = checkCiStatusNeeds(scopedWorkflow({ gate: "workflows", options }));
+    assert.equal(mismatched.length, 1);
+    assert.match(mismatched[0].message, /\(workflows\), got schemas/);
+  });
+
+  it("fails when a job that always runs may pass when skipped", () => {
+    const options = [
+      `${NEEDS_STATUS},`,
+      '"scope-map": {"validate-schemas": "schemas", "run-checks": "schemas"}',
+    ];
+    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /run-checks.*\(none\), got schemas/);
   });
 
   it("fails when ci-status job is missing", () => {
