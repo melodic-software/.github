@@ -15,13 +15,12 @@ because it 404s outside the organization).
   `GOVERNANCE.md`, `SECURITY.md`, and `SUPPORT.md`. Repo-only: `LICENSE`,
   `README.md`, and the org public profile `profile/README.md`.
 - **Templates**: `.github/ISSUE_TEMPLATE/` (4 forms synced from
-  [`standards`](https://github.com/melodic-software/standards) with
-  `.github/standards/issue-body-contract/contract.json`; `config.yml` owned
-  here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
+  [`standards`](https://github.com/melodic-software/standards); `config.yml`
+  owned here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
 - **CI & scripts**: `automation.json`, `.github/workflows/` (calls
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows);
   all but `pr-require-checks.yml` synced from `standards`),
-  `.github/naming-lint.json`, `.github/scripts/`, and `.github/dependabot.yml`.
+  `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
   `standards`), `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
@@ -30,6 +29,6 @@ because it 404s outside the organization).
   `docs/review/policy.md`,
   `docs/conventions/source-control.yaml`,
   `docs/conventions/source-control/commit-convention.yml` (synced),
-  `docs/conventions/work-items.yaml`, `docs/conventions/comment-policy.yaml`,
+  `docs/conventions/work-items.yaml`,
   `docs/conventions/comment-policy.org.yaml` (synced), and
   `docs/conventions/ecosystems/*.yaml`.

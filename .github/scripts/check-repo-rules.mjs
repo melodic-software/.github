@@ -13,14 +13,12 @@ const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
 const EXTERNAL_MARKDOWN_LINK = /\[`[^`\n]+`\]\(https?:[^)\n]*\)/g;
 const PATH_FILE_EXTENSION = /\.(?:md|yml|yaml|json|jsonc|sh|bash|mjs|js|toml|txt)$/;
 const TRACKED_TEST_FILE = /\.test\.(?:mjs|sh)$/;
-const EXTERNAL_REPO_TOKENS = new Set(["melodic-software/*", "lefthook-remote.yml"]);
+const ISSUE_FORMS_DIR = ".github/ISSUE_TEMPLATE/";
+const ISSUE_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yml`;
+const GENERATED_BY_STANDARDS = /^# DO NOT EDIT: generated from melodic-software\/standards\b/;
 
 export const ADVISORY_JOBS = new Set();
 export const PRIVATE_UNLINKED_REPOS = ["github-iac"];
-export const OPTIONAL_UNTRACKED_PATHS = new Set([
-  ".claude/cloud-bootstrap.local.sh",
-  "docs/conventions/work-items.local.yaml",
-]);
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -75,16 +73,10 @@ function validateActionPinLine(file, rawLine, lineNumber) {
   return {
     file,
     line: lineNumber,
-    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"})`,
+    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"}). Fix: add the release tag of that commit. Not a fix: a tag of another commit.`,
   };
 }
 
-/**
- * Verify every 40-hex SHA-pinned `uses:` entry under `.github/workflows/` or `.github/actions/`
- * carries a `# vX.Y.Z` tag comment. First-party `melodic-software/*@main` refs are exempt.
- * @param {Record<string, string>} workflowFiles Map of repo-relative path to UTF-8 text.
- * @returns {Array<{ file: string, line: number, message: string }>}
- */
 export function checkActionPinComments(workflowFiles) {
   const errors = [];
   for (const [file, text] of Object.entries(workflowFiles)) {
@@ -246,27 +238,25 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
     if (scopeMap[job.id] !== gate) {
       errors.push({
         line: gate ? job.line : optionsLine,
-        message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}`,
+        message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}. Fix: make the scope-map entry name that scope, or remove the entry when it is none. Not a fix: removing the job's if: or its needs entry.`,
       });
     }
   }
   return errors;
 }
 
-/**
- * Verify every non-advisory job in `pr-require-checks.yml` is listed in `ci-status.needs`,
- * `ci-status.needs` contains no duplicates or unknown job IDs, `ci-status` passes `toJSON(needs)`
- * as `needs-status`, and only a job whose `if:` reads a detection scope may pass when skipped.
- * @param {string} workflowText
- * @param {Iterable<string>} [advisoryJobs]
- * @returns {Array<{ line: number, message: string }>}
- */
 export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   const advisorySet = new Set(advisoryJobs);
   const lines = workflowText.split(/\r?\n/);
   const jobsStartIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
   if (jobsStartIndex === -1) {
-    return [{ line: 1, message: 'workflow is missing top-level "jobs:" block' }];
+    return [
+      {
+        line: 1,
+        message:
+          'workflow is missing top-level "jobs:" block. Fix: restore the jobs. Not a fix: renaming the workflow.',
+      },
+    ];
   }
 
   const jobs = parseWorkflowJobs(lines, jobsStartIndex);
@@ -275,7 +265,8 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     return [
       {
         line: jobsStartIndex + 1,
-        message: 'workflow is missing required "ci-status" job',
+        message:
+          'workflow is missing required "ci-status" job. Fix: restore it with every other job in its needs. Not a fix: requiring another job instead.',
       },
     ];
   }
@@ -289,7 +280,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (seenNeeds.has(entry.id)) {
       errors.push({
         line: entry.line,
-        message: `ci-status.needs contains duplicate job "${entry.id}"`,
+        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry. Not a fix: removing both.`,
       });
       continue;
     }
@@ -297,7 +288,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (!jobIds.has(entry.id) || entry.id === "ci-status") {
       errors.push({
         line: entry.line,
-        message: `ci-status.needs references unknown job "${entry.id}"`,
+        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone. Not a fix: adding an empty job with that id.`,
       });
     }
   }
@@ -306,7 +297,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     if (job.id !== "ci-status" && !seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
       errors.push({
         line: job.line,
-        message: `job "${job.id}" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
+        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: listing it in ADVISORY_JOBS.`,
       });
     }
   }
@@ -315,13 +306,15 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
   if (!/"needs-status":\s*\$\{\{ toJSON\(needs\) \}\}/.test(options)) {
     errors.push({
       line: reportLine,
-      message: "ci-status options-json must pass toJSON(needs) as needs-status",
+      message:
+        "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
     });
   }
   if (options.includes("treat-skipped-as")) {
     errors.push({
       line: reportLine,
-      message: "ci-status options-json must not set treat-skipped-as; map the job's scope instead",
+      message:
+        "ci-status options-json must not set treat-skipped-as. Fix: remove it and map the scope of each job that may skip in scope-map. Not a fix: another value.",
     });
   }
   errors.push(...checkSkipScopes(lines, jobs, parseScopeMap(options), reportLine));
@@ -351,7 +344,7 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
         errors.push({
           file,
           line: index + 1,
-          message: `must not link to private repository "${repo}" (404s for readers outside the org)`,
+          message: `must not link to private repository "${repo}" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing the name from PRIVATE_UNLINKED_REPOS.`,
         });
       }
     }
@@ -359,13 +352,18 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
   return errors;
 }
 
-/**
- * Scan Markdown files for links or bare URLs pointing to private org repositories
- * that 404 for external readers.
- * @param {Record<string, string>} markdownFiles Map of repo-relative path to UTF-8 text.
- * @param {string[]} [privateRepos]
- * @returns {Array<{ file: string, line: number, message: string }>}
- */
+export function checkIssueFormSource(files) {
+  return Object.entries(files)
+    .filter(([file]) => file.startsWith(ISSUE_FORMS_DIR) && file !== ISSUE_CHOOSER_CONFIG)
+    .filter(([, text]) => !GENERATED_BY_STANDARDS.test(text))
+    .map(([file]) => ({
+      file,
+      line: 1,
+      message:
+        "issue form is not generated by melodic-software/standards, which owns every issue form. Fix: delete it here, add it to components/issue-body-contract and distribution/sync-manifest.yml there, and let the standards sync deliver it. Not a fix: copying the generated header into it.",
+    }));
+}
+
 export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos = PRIVATE_UNLINKED_REPOS) {
   const matchers = privateRepos.map((repo) => ({
     repo,
@@ -406,11 +404,6 @@ function globToRegExp(pattern) {
   return new RegExp(regex);
 }
 
-/**
- * Extract the `## What's here` section body from README.md.
- * @param {string} readmeText
- * @returns {string | null}
- */
 export function extractInventorySection(readmeText) {
   const lines = readmeText.split(/\r?\n/);
   const startIndex = lines.findIndex((line) => /^##\s+What's here\s*$/.test(line));
@@ -431,7 +424,6 @@ function isInventoryToken(token) {
 }
 
 function isRepoPathToken(token) {
-  if (EXTERNAL_REPO_TOKENS.has(token)) return false;
   if (token.startsWith("/") || token.startsWith("~/")) return false;
   if (token.includes("=") || token.includes(":")) return false;
   return (
@@ -442,11 +434,6 @@ function isRepoPathToken(token) {
   );
 }
 
-/**
- * Parse inline backticked path/directory/glob entries from a Markdown section.
- * @param {string} sectionText
- * @returns {string[]}
- */
 export function parseInventoryEntries(sectionText) {
   const entries = [];
   let inFence = false;
@@ -480,46 +467,29 @@ function isStaleEntry(entry, trackedFiles) {
   return !(isBareName && trackedFiles.some((file) => file.endsWith(`/${entry}`)));
 }
 
-/**
- * Check that every tracked file is covered by an exact path, directory prefix (`dir/`),
- * or glob entry in README.md's `## What's here` section, and that no path-shaped entry
- * in that section is stale.
- * @param {string} readmeText
- * @param {string[]} trackedFiles
- * @param {Iterable<string>} [optionalUntracked]
- * @returns {string[]}
- */
-export function checkReadmeInventory(
-  readmeText,
-  trackedFiles,
-  optionalUntracked = OPTIONAL_UNTRACKED_PATHS,
-) {
+export function checkReadmeInventory(readmeText, trackedFiles) {
   const section = extractInventorySection(readmeText);
   if (section === null) {
-    return ['README.md: missing "## What\'s here" section'];
+    return [
+      'README.md: missing "## What\'s here" section. Fix: restore it with an entry for every tracked file. Not a fix: renaming it.',
+    ];
   }
-  const optionalSet = new Set(optionalUntracked);
   const entries = parseInventoryEntries(section);
   const matchers = entries.map(inventoryMatcher);
 
   const issues = trackedFiles.filter((file) => !matchers.some((matches) => matches(file)));
   for (const entry of new Set(entries)) {
-    if (!isRepoPathToken(entry) || optionalSet.has(entry)) continue;
+    if (!isRepoPathToken(entry)) continue;
     if (isStaleEntry(entry, trackedFiles)) {
-      issues.push(`README.md: stale inventory entry matches no tracked file: ${entry}`);
+      issues.push(
+        `README.md: stale inventory entry matches no tracked file: ${entry}. Fix: correct or remove the entry. Not a fix: adding an empty file at that path.`,
+      );
     }
   }
 
   return issues;
 }
 
-/**
- * Verify every tracked `*.test.mjs` and `*.test.sh` file is referenced on an uncommented
- * line in `pr-require-checks.yml`.
- * @param {string[]} trackedFiles
- * @param {string} workflowText
- * @returns {string[]}
- */
 export function checkTrackedTestsExecuted(trackedFiles, workflowText) {
   const activeLines = workflowText
     .split(/\r?\n/)
@@ -572,25 +542,27 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const markdownFiles = await readTextFiles(repoRoot, markdownPaths);
     const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles);
 
-    const readmeText =
-      markdownFiles["README.md"] ?? (await readFile(path.join(repoRoot, "README.md"), "utf8"));
-    const inventoryIssues = checkReadmeInventory(readmeText, tracked);
+    const inventoryIssues = checkReadmeInventory(markdownFiles["README.md"] ?? "", tracked);
+
+    const issueForms = tracked.filter((file) => file.startsWith(ISSUE_FORMS_DIR));
+    const issueFormErrors = checkIssueFormSource(await readTextFiles(repoRoot, issueForms));
 
     const unexecutedTests = checkTrackedTestsExecuted(tracked, requireChecksText);
 
     const annotations = [
       ...pinErrors,
       ...ciStatusErrors.map((err) => ({ file: REQUIRE_CHECKS_WORKFLOW, ...err })),
+      ...issueFormErrors,
       ...privateRepoErrors,
       ...inventoryIssues.map((item) => ({
         file: "README.md",
         message: item.startsWith("README.md:")
           ? item
-          : `tracked file not covered by README.md "What's here" inventory: ${item}`,
+          : `tracked file not covered by README.md "What's here" inventory: ${item}. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.`,
       })),
       ...unexecutedTests.map((testFile) => ({
         file: REQUIRE_CHECKS_WORKFLOW,
-        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}`,
+        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
       })),
     ];
     for (const { file, line, message } of annotations) {
@@ -605,7 +577,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       `check-repo-rules: ${workflowPaths.length} workflow/action files, ${markdownPaths.length} markdown files, and ${tracked.length} tracked files clean\n`,
     );
   } catch (error) {
-    process.stderr.write(`check-repo-rules: ${error.message}\n`);
+    process.stderr.write(
+      `check-repo-rules could not read the tracked files: ${error.message}. Fix: restore the file that the error names, or stage its deletion. Not a fix: skipping this check.\n`,
+    );
     process.exit(1);
   }
 }

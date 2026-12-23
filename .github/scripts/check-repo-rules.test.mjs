@@ -10,10 +10,10 @@ import {
   ADVISORY_JOBS,
   checkActionPinComments,
   checkCiStatusNeeds,
+  checkIssueFormSource,
   checkReadmeInventory,
   checkTrackedTestsExecuted,
   checkUnlinkedPrivateRepos,
-  OPTIONAL_UNTRACKED_PATHS,
   PRIVATE_UNLINKED_REPOS,
 } from "./check-repo-rules.mjs";
 
@@ -216,7 +216,8 @@ describe("checkCiStatusNeeds", () => {
     assert.deepEqual(checkCiStatusNeeds(workflow), [
       {
         line: 2,
-        message: "ci-status options-json must pass toJSON(needs) as needs-status",
+        message:
+          "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
       },
     ]);
   });
@@ -226,6 +227,36 @@ describe("checkCiStatusNeeds", () => {
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
     assert.match(errors[0].message, /ci-status/);
+  });
+});
+
+describe("checkIssueFormSource", () => {
+  const generated =
+    "# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.\nname: Task\n";
+
+  it("accepts the generated forms, the chooser config, and files outside the form folder", () => {
+    const files = {
+      ".github/ISSUE_TEMPLATE/task.yml": generated,
+      ".github/ISSUE_TEMPLATE/config.yml": "blank_issues_enabled: false\n",
+      ".github/workflows/ci.yml": "name: CI\n",
+    };
+    assert.deepEqual(checkIssueFormSource(files), []);
+  });
+
+  it("rejects a form that standards did not generate", () => {
+    const errors = checkIssueFormSource({
+      ".github/ISSUE_TEMPLATE/rogue.yml": "name: Rogue\nlabels: [needs-triage]\n",
+      ".github/ISSUE_TEMPLATE/legacy.md":
+        "---\nname: Legacy\n---\n# Not generated from melodic-software/standards\n",
+    });
+    assert.deepEqual(
+      errors.map(({ file, line }) => ({ file, line })),
+      [
+        { file: ".github/ISSUE_TEMPLATE/rogue.yml", line: 1 },
+        { file: ".github/ISSUE_TEMPLATE/legacy.md", line: 1 },
+      ],
+    );
+    assert.match(errors[0].message, /Fix: .*Not a fix: /);
   });
 });
 
@@ -340,18 +371,16 @@ describe("checkReadmeInventory", () => {
     );
   });
 
-  it("ignores non-path code tokens, external links, and optional untracked overlays", () => {
+  it("ignores non-path code tokens and external links", () => {
     const readmeWithNonPathTokens = [
       "## What's here",
       "",
       "- `README.md`, `LICENSE`, `.github/workflows/`, `.github/ISSUE_TEMPLATE/`",
       "- `pr-require-checks.yml`, `config.yml`, `CI Status`, `check-contract`, `check-repo-rules`",
-      "- `melodic-software/*`, `standards`, `ci-workflows`, `github-iac`, `MD041`, `Closes #`",
+      "- `standards`, `ci-workflows`, `github-iac`, `MD041`, `Closes #`",
       "- `tracker`, `suppressions`, `remotes:`, `lefthook install`, `install`, `MELODIC_HYGIENE_SYSTEM=1`",
       "- `/usr/local/bin`, `~/.local/bin`, `ci-status`, `check-pr-sections`, `check-issue-forms`",
       "- [`components/comment-policy/`](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md)",
-      "- Optional `.claude/cloud-bootstrap.local.sh` and `docs/conventions/work-items.local.yaml`",
-      "- External (`lefthook-remote.yml`)",
     ].join("\n");
     const tracked = [
       "README.md",
@@ -360,10 +389,6 @@ describe("checkReadmeInventory", () => {
       ".github/ISSUE_TEMPLATE/config.yml",
     ];
     assert.deepEqual(checkReadmeInventory(readmeWithNonPathTokens, tracked), []);
-    assert.deepEqual(
-      OPTIONAL_UNTRACKED_PATHS,
-      new Set([".claude/cloud-bootstrap.local.sh", "docs/conventions/work-items.local.yaml"]),
-    );
   });
 
   it("fails on stale exact paths, dotfiles, directory prefixes, and globs", () => {
@@ -400,7 +425,7 @@ describe("checkReadmeInventory", () => {
   it("reports a repeated stale entry once", () => {
     const readme = ["## What's here", "", "- `README.md`, `gone.md`, `gone.md`"].join("\n");
     assert.deepEqual(checkReadmeInventory(readme, ["README.md"]), [
-      "README.md: stale inventory entry matches no tracked file: gone.md",
+      "README.md: stale inventory entry matches no tracked file: gone.md. Fix: correct or remove the entry. Not a fix: adding an empty file at that path.",
     ]);
   });
 
@@ -464,7 +489,7 @@ describe("command line", () => {
     NEEDS_STATUS_OPTION,
   ];
 
-  function runInRepo(t, files) {
+  function runInRepo(t, files, afterStaging = () => {}) {
     const root = mkdtempSync(path.join(tmpdir(), "check-repo-rules-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const script = path.join(root, ".github/scripts/check-repo-rules.mjs");
@@ -479,6 +504,7 @@ describe("command line", () => {
     );
     execFileSync("git", ["init", "--quiet"], { cwd: root, env });
     execFileSync("git", ["add", "--all"], { cwd: root, env });
+    afterStaging(root);
     const { status, stdout, stderr } = spawnSync(process.execPath, [script], {
       env,
       encoding: "utf8",
@@ -500,21 +526,44 @@ describe("command line", () => {
         "## What's here",
         "- `README.md`, `.github/`, `gone.md`",
       ].join("\n"),
+      ".github/ISSUE_TEMPLATE/rogue.yml": "name: Rogue\n",
       "extra.test.mjs": "",
     });
     assert.deepEqual(result, {
       status: 1,
       stdout: "",
       stderr: [
-        `::error file=${workflowPath},line=4::SHA-pinned action "actions/checkout@${VALID_SHA}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got none)`,
-        `::error file=${workflowPath},line=2::job "lint" is neither in ci-status.needs nor listed in ADVISORY_JOBS`,
-        '::error file=README.md,line=1::must not link to private repository "github-iac" (404s for readers outside the org)',
-        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs',
-        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md",
-        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs`,
+        `::error file=${workflowPath},line=4::SHA-pinned action "actions/checkout@${VALID_SHA}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got none). Fix: add the release tag of that commit. Not a fix: a tag of another commit.`,
+        `::error file=${workflowPath},line=2::job "lint" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: listing it in ADVISORY_JOBS.`,
+        "::error file=.github/ISSUE_TEMPLATE/rogue.yml,line=1::issue form is not generated by melodic-software/standards, which owns every issue form. Fix: delete it here, add it to components/issue-body-contract and distribution/sync-manifest.yml there, and let the standards sync deliver it. Not a fix: copying the generated header into it.",
+        '::error file=README.md,line=1::must not link to private repository "github-iac" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing the name from PRIVATE_UNLINKED_REPOS.',
+        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.',
+        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md. Fix: correct or remove the entry. Not a fix: adding an empty file at that path.",
+        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
         "",
       ].join("\n"),
     });
+  });
+
+  it("reports a repository without README.md as one without the inventory", (t) => {
+    const { status, stderr } = runInRepo(t, {
+      [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /^::error file=README\.md::.*missing "## What's here" section\. Fix: /);
+  });
+
+  it("says how to fix a tracked file that is gone from the working tree", (t) => {
+    const { status, stderr } = runInRepo(
+      t,
+      {
+        [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
+        "README.md": ["## What's here", "- `README.md`, `.github/`"].join("\n"),
+      },
+      (root) => rmSync(path.join(root, "README.md")),
+    );
+    assert.equal(status, 1);
+    assert.match(stderr, /README\.md.*Fix: .*Not a fix: /);
   });
 
   it("prints a summary and exits 0 when the repository is clean", (t) => {

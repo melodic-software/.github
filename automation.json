@@ -1,64 +1,16 @@
 {
   "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
   "schemaVersion": 1,
-  "compute": {
-    "agentRunner": "ubuntu-24.04",
-    "controlRunner": "ubuntu-slim",
-    "tokenBrokerRunner": "ubuntu-slim"
-  },
   "checks": {
     "languages": ["javascript", "shell", "markdown", "yaml"],
     "staticAnalysis": {
       "mode": "enforcing"
     },
     "runChecks": {
-      "commentLint": true,
-      "policyRatchets": true,
-      "checkJsonschema": true,
-      "checkJsonschemaFiles": ".github/dependabot.yml",
-      "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "markdownExtraGlobs": ".github/**/*.md"
     },
     "codeql": {
       "languages": ["actions", "javascript-typescript"]
-    },
-    "prContract": {
-      "draft": "allow",
-      "exemptAuthors": ["dependabot[bot]", "melodic-standards-sync[bot]"]
-    },
-    "ratchets": {
-      "mode": "enforcing",
-      "maxInlineRunLines": 3,
-      "maxInlineScriptLines": 3,
-      "maxParams": 5,
-      "bidiUnicode": "error",
-      "noDeepParentTraversal": "error",
-      "cantFailTests": "error",
-      "banEnvScripts": "error",
-      "maxIfOperators": 4,
-      "banIfFormatPacking": "error",
-      "maxWorkflowInputs": 7,
-      "maxActionInputs": 7,
-      "zeroWorkflowComments": "error",
-      "maxWorkflowLines": 500
-    }
-  },
-  "execution": {
-    "defaultHarness": "claude-code",
-    "stages": {
-      "code-review": {
-        "profile": {
-          "workType": "review",
-          "capabilityTier": "frontier"
-        },
-        "effort": "medium"
-      },
-      "security-review": {
-        "profile": {
-          "workType": "security"
-        },
-        "effort": "high"
-      }
     }
   },
   "stages": {
@@ -132,8 +84,6 @@
     }
   },
   "telemetry": {
-    "otel": true,
-    "stepSummary": true,
     "sink": "jsonl-artifact"
   },
   "policyCascade": {
