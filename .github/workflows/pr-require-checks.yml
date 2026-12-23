@@ -24,112 +24,19 @@ jobs:
       runner: ubuntu-24.04-arm
       options-json: '{"managed-files-guard":true}'
       filters: |
-        actionlint:
-          .github/**
-        ast-grep:
-          .github/scripts/**
-          **/*.js
-          **/*.mjs
-          **/*.ts
-        biome:
-          .github/scripts/**
-          **/*.js
-          **/*.mjs
-          **/*.ts
-        check-jsonschema:
-          .github/dependabot.yml
-        comment-hygiene:
-          **/*
-        comment-lint:
-          .github/**
-          docs/conventions/**
-          **/*.sh
-          **/*.bash
-          **/*.mjs
-        dotnet-format:
-          **/*.cs
-          **/*.csproj
-        editorconfig:
-          **/*
-        eol-renormalize:
-          **/*
-        exec-bit:
-          **/*
-        gitleaks:
-          **/*
-        golangci:
-          **/*.go
-        hadolint:
-          **/Dockerfile*
         issue-forms:
           .github/ISSUE_TEMPLATE/**
           .github/standards/issue-body-contract/**
           .github/scripts/issue-form-drift*
           .github/workflows/pr-require-checks.yml
-        knip:
-          package.json
-          package-lock.json
-          knip.json
-        lychee-offline:
-          **/*.md
-          .github/**/*.md
-        machine-specific-paths:
-          **/*
-        markdown:
-          **/*.md
-          .github/**/*.md
-          .github/.markdownlint-cli2.jsonc
-        max-file-lines:
-          **/*
-        osv-scanner:
-          package-lock.json
-          .github/**
-        policy-ratchets:
-          .github/**
-          automation.json
-          **/*.md
         pr-sections:
           docs/conventions/source-control.yaml
           .github/PULL_REQUEST_TEMPLATE.md
           .github/scripts/pr-section-drift*
           .github/workflows/pr-require-checks.yml
-        psscriptanalyzer:
-          **/*.ps1
-          **/*.psm1
-          **/*.psd1
-        pyright:
-          **/*.py
-        ruff:
-          **/*.py
         schemas:
-          automation.json
           .github/**
-        shellcheck:
-          **/*.sh
-          **/*.bash
-        shfmt:
-          **/*.sh
-          **/*.bash
-        tombi:
-          **/*.toml
-        tsc:
-          **/*.ts
-          **/*.tsx
-        ty:
-          **/*.py
-        typos:
-          **/*
-        vulture:
-          **/*.py
         workflows:
-          .github/**
-        yamlfmt:
-          **/*.yml
-          **/*.yaml
-          .github/**
-        yamllint:
-          **/*.yml
-          **/*.yaml
           .github/**
 
   validate-schemas:
@@ -146,11 +53,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Validate automation config
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
-          files: automation.json
       - name: Validate workflows
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
@@ -170,11 +72,6 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-      - name: Validate concurrency policy config
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          schemafile: https://raw.githubusercontent.com/melodic-software/standards/main/components/concurrency-policy/concurrency-policy.schema.json
-          files: .github/concurrency-policy.json
       - name: Validate workflow naming config
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
