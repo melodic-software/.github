@@ -30,6 +30,6 @@ because it 404s outside the organization).
   `docs/review/policy.md`,
   `docs/conventions/source-control.yaml`,
   `docs/conventions/source-control/commit-convention.yml` (synced),
-  `docs/conventions/work-items.yaml`, `docs/conventions/comment-policy.yaml`,
+  `docs/conventions/work-items.yaml`,
   `docs/conventions/comment-policy.org.yaml` (synced), and
   `docs/conventions/ecosystems/*.yaml`.
