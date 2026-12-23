@@ -66,11 +66,8 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-      - name: Validate workflow naming config
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          schemafile: https://raw.githubusercontent.com/melodic-software/standards/main/components/github-actions-conventions/repository-config.schema.json
-          files: .github/naming-lint.json
+      - name: Check workflow naming
+        uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
 
   check-pr-sections:
     name: Check PR Sections
