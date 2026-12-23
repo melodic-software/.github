@@ -41,6 +41,18 @@ function scopedWorkflow({ gate = "schemas", options }) {
   ].join("\n");
 }
 
+function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
+  return [
+    "jobs:",
+    ...jobs.flatMap((job) => [`  ${job}:`, "    runs-on: ubuntu-latest"]),
+    "  ci-status:",
+    ...needs,
+    "    steps:",
+    "      - with:",
+    report,
+  ].join("\n");
+}
+
 describe("checkActionPinComments", () => {
   it("accepts SHA-pinned actions with # vX.Y.Z comments, tag pins, and melodic-software/*@main refs", () => {
     const workflow = [
@@ -114,36 +126,18 @@ describe("checkCiStatusNeeds", () => {
   });
 
   it("passes with block-sequence needs", () => {
-    const workflow = [
-      "jobs:",
-      "  lint:",
-      "    runs-on: ubuntu-latest",
-      "  test:",
-      "    runs-on: ubuntu-latest",
-      "  ci-status:",
-      "    needs:",
-      "      - lint",
-      "      - test",
-      "    steps:",
-      "      - with:",
-      NEEDS_STATUS_OPTION,
-    ].join("\n");
+    const workflow = ciStatusWorkflow({
+      jobs: ["lint", "test"],
+      needs: ["    needs:", "      - lint", "      - test"],
+    });
     assert.deepEqual(checkCiStatusNeeds(workflow, new Set()), []);
   });
 
   it("fails when a non-advisory job is missing from ci-status.needs", () => {
-    const workflow = [
-      "jobs:",
-      "  lint:",
-      "    runs-on: ubuntu-latest",
-      "  forgotten-lane:",
-      "    runs-on: ubuntu-latest",
-      "  ci-status:",
-      "    needs: [lint]",
-      "    steps:",
-      "      - with:",
-      NEEDS_STATUS_OPTION,
-    ].join("\n");
+    const workflow = ciStatusWorkflow({
+      jobs: ["lint", "forgotten-lane"],
+      needs: ["    needs: [lint]"],
+    });
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
     assert.equal(errors[0].line, 4);
@@ -151,16 +145,10 @@ describe("checkCiStatusNeeds", () => {
   });
 
   it("fails on duplicate or unknown job IDs in ci-status.needs", () => {
-    const workflow = [
-      "jobs:",
-      "  lint:",
-      "    runs-on: ubuntu-latest",
-      "  ci-status:",
-      "    needs: [lint, lint, ghost-lane]",
-      "    steps:",
-      "      - with:",
-      NEEDS_STATUS_OPTION,
-    ].join("\n");
+    const workflow = ciStatusWorkflow({
+      jobs: ["lint"],
+      needs: ["    needs: [lint, lint, ghost-lane]"],
+    });
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 2);
     assert.ok(errors.some((e) => /duplicate.*lint/i.test(e.message)));
@@ -168,16 +156,11 @@ describe("checkCiStatusNeeds", () => {
   });
 
   it("fails when ci-status does not pass toJSON(needs) as needs-status", () => {
-    const workflow = [
-      "jobs:",
-      "  lint:",
-      "    runs-on: ubuntu-latest",
-      "  ci-status:",
-      "    needs: [lint]",
-      "    steps:",
-      "      - with:",
-      `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
-    ].join("\n");
+    const workflow = ciStatusWorkflow({
+      jobs: ["lint"],
+      needs: ["    needs: [lint]"],
+      report: `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
+    });
     const errors = checkCiStatusNeeds(workflow);
     assert.equal(errors.length, 1);
     assert.equal(errors[0].line, 4);

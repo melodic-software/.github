@@ -190,10 +190,7 @@ describe("compareForm", () => {
   it("stops at a field list mismatch instead of comparing by position", () => {
     const actual = parseForm(BUG);
     actual.fields.reverse();
-    const drift = compareForm("bug-report.yml", actual, {
-      ...parseForm(BUG),
-      type: "Bug",
-    });
+    const drift = compareForm("bug-report.yml", actual, parseForm(BUG));
     assert.deepEqual(drift, [
       "bug-report.yml: fields [fix-location, severity, steps] != contract [steps, severity, fix-location]",
     ]);
