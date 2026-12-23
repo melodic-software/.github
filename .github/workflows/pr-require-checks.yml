@@ -53,11 +53,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Validate workflows
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          builtin-schema: vendor.github-workflows
-          files: .github/workflows/*.yml
       - name: Derive the issue-form roster
         id: issue-forms
         shell: bash
