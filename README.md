@@ -21,7 +21,6 @@ because it 404s outside the organization).
 - **CI & scripts**: `automation.json`, `.github/workflows/` (calls
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows);
   all but `pr-require-checks.yml` synced from `standards`),
-  `.github/concurrency-policy.json`,
   `.github/naming-lint.json`, `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
   `standards`), `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
