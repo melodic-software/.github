@@ -80,16 +80,28 @@ function expectedForm(type) {
     description: type.description,
     type: type.nativeType,
     labels: type.labels,
-    fields: type.fields,
+    fields: type.fields.map(({ id, kind, heading, required }) => ({
+      id,
+      kind,
+      heading,
+      required,
+    })),
   };
 }
 
 export function compareForm(fileName, actual, expected) {
   const drift = [];
-  for (const key of ["name", "description", "type", "labels"]) {
-    const have = JSON.stringify(actual[key] ?? null);
-    const want = JSON.stringify(expected[key]);
-    if (have !== want) drift.push(`${fileName}: ${key} ${have} != contract ${want}`);
+  for (const key of ["name", "description", "type"]) {
+    if ((actual[key] ?? null) !== expected[key]) {
+      drift.push(
+        `${fileName}: ${key} ${JSON.stringify(actual[key] ?? null)} != contract ${JSON.stringify(expected[key])}`,
+      );
+    }
+  }
+  if (JSON.stringify(actual.labels) !== JSON.stringify(expected.labels)) {
+    drift.push(
+      `${fileName}: labels ${JSON.stringify(actual.labels)} != contract ${JSON.stringify(expected.labels)}`,
+    );
   }
   const ids = (fields) => fields.map((field) => field.id).join(", ");
   if (ids(actual.fields) !== ids(expected.fields)) {
