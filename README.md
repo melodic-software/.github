@@ -15,9 +15,8 @@ because it 404s outside the organization).
   `GOVERNANCE.md`, `SECURITY.md`, and `SUPPORT.md`. Repo-only: `LICENSE`,
   `README.md`, and the org public profile `profile/README.md`.
 - **Templates**: `.github/ISSUE_TEMPLATE/` (4 forms synced from
-  [`standards`](https://github.com/melodic-software/standards) with
-  `.github/standards/issue-body-contract/contract.json`; `config.yml` owned
-  here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
+  [`standards`](https://github.com/melodic-software/standards); `config.yml`
+  owned here) and `.github/PULL_REQUEST_TEMPLATE.md` (synced from `standards`).
 - **CI & scripts**: `automation.json`, `.github/workflows/` (calls
   [`ci-workflows`](https://github.com/melodic-software/ci-workflows);
   all but `pr-require-checks.yml` synced from `standards`),
