@@ -172,7 +172,7 @@ function parseBlockNeeds(lines, startIndex, endIndex, propIndent) {
   return { entries, nextIndex };
 }
 
-function collectResultsValue(lines, index, endIndex, initial) {
+function collectScalarValue(lines, index, endIndex, initial) {
   let combined = initial;
   const rawLine = lines[index];
   if (!BLOCK_SCALAR_HEADER.test(rawLine.trim())) return combined;
@@ -197,8 +197,8 @@ function parseNeedsProperty(lines, index, endIndex, propIndent) {
 function parseCiStatusBlock(lines, ciStatusJob) {
   const needsEntries = [];
   let propIndent = null;
-  let resultsLine = null;
-  let hasValidResults = false;
+  let optionsLine = null;
+  let options = "";
   let skipUntil = -1;
 
   for (const { index, trimmed, indent } of scanActiveYamlLines(
@@ -216,21 +216,47 @@ function parseCiStatusBlock(lines, ciStatusJob) {
       continue;
     }
 
-    const resultsMatch = trimmed.match(/^results:\s*(.*)$/);
-    if (resultsMatch) {
-      resultsLine = index + 1;
-      const combined = collectResultsValue(lines, index, ciStatusJob.endIndex, resultsMatch[1]);
-      if (combined.includes("join(needs.*.result, ' ')")) hasValidResults = true;
+    const optionsMatch = trimmed.match(/^options-json:\s*(.*)$/);
+    if (optionsMatch) {
+      optionsLine = index + 1;
+      options = collectScalarValue(lines, index, ciStatusJob.endIndex, optionsMatch[1]);
     }
   }
 
-  return { needsEntries, resultsLine, hasValidResults };
+  return { needsEntries, optionsLine, options };
+}
+
+function parseScopeMap(options) {
+  const match = options.match(/"scope-map":\s*(\{[^{}]*\})/);
+  if (!match) return {};
+  try {
+    return JSON.parse(match[1]);
+  } catch {
+    return {};
+  }
+}
+
+function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
+  const errors = [];
+  for (const job of jobs) {
+    const condition = scanActiveYamlLines(lines, job.startIndex + 1, job.endIndex).find(
+      ({ trimmed }) => /^if:\s/.test(trimmed),
+    );
+    const gate = condition?.trimmed.match(/'"([\w-]+)":"false"'/)?.[1];
+    if (scopeMap[job.id] !== gate) {
+      errors.push({
+        line: gate ? job.line : optionsLine,
+        message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}`,
+      });
+    }
+  }
+  return errors;
 }
 
 /**
  * Verify every non-advisory job in `pr-require-checks.yml` is listed in `ci-status.needs`,
- * `ci-status.needs` contains no duplicates or unknown job IDs, and `ci-status` passes
- * `join(needs.*.result, ' ')` in `results:`.
+ * `ci-status.needs` contains no duplicates or unknown job IDs, `ci-status` passes `toJSON(needs)`
+ * as `needs-status`, and only a job whose `if:` reads a detection scope may pass when skipped.
  * @param {string} workflowText
  * @param {Iterable<string>} [advisoryJobs]
  * @returns {Array<{ line: number, message: string }>}
@@ -254,7 +280,7 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     ];
   }
 
-  const { needsEntries, resultsLine, hasValidResults } = parseCiStatusBlock(lines, ciStatusJob);
+  const { needsEntries, optionsLine, options } = parseCiStatusBlock(lines, ciStatusJob);
   const errors = [];
   const jobIds = new Set(jobs.map((job) => job.id));
   const seenNeeds = new Set();
@@ -285,12 +311,20 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     }
   }
 
-  if (!hasValidResults) {
+  const reportLine = optionsLine ?? ciStatusJob.line;
+  if (!/"needs-status":\s*\$\{\{ toJSON\(needs\) \}\}/.test(options)) {
     errors.push({
-      line: resultsLine ?? ciStatusJob.line,
-      message: "ci-status job must pass results containing \"join(needs.*.result, ' ')\"",
+      line: reportLine,
+      message: "ci-status options-json must pass toJSON(needs) as needs-status",
     });
   }
+  if (options.includes("treat-skipped-as")) {
+    errors.push({
+      line: reportLine,
+      message: "ci-status options-json must not set treat-skipped-as; map the job's scope instead",
+    });
+  }
+  errors.push(...checkSkipScopes(lines, jobs, parseScopeMap(options), reportLine));
 
   return errors;
 }

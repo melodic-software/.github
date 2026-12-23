@@ -3,13 +3,14 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
 const SOURCE_CONTROL_HEADING = "pr_body_required_sections";
 const CONTRACT_FOOTER =
   "The synced .github/PULL_REQUEST_TEMPLATE.md comes from melodic-software/standards " +
-  "components/pr-convention-policy/policy.json (ADR-0008). " +
+  "components/pr-convention-policy/policy.json. " +
   "Update docs/conventions/source-control.yaml to match, or change the contract upstream.";
 
 export class DriftError extends Error {
@@ -85,12 +86,8 @@ export function formatList(names) {
   return `[${names.join(", ")}]`;
 }
 
-function listsEqual(left, right) {
-  return left.length === right.length && left.every((name, index) => name === right[index]);
-}
-
 export function collectDrift(templateHeadings, sourceControlSections) {
-  if (listsEqual(sourceControlSections, templateHeadings)) {
+  if (isDeepStrictEqual(sourceControlSections, templateHeadings)) {
     return [];
   }
   return [
@@ -100,10 +97,7 @@ export function collectDrift(templateHeadings, sourceControlSections) {
 
 function emitErrors(messages) {
   for (const message of messages) {
-    const fileMatch = message.match(/^drift: (\S+)/);
-    if (fileMatch) {
-      console.error(`::error file=${fileMatch[1]}::${message}`);
-    }
+    console.error(`::error file=${SOURCE_CONTROL_PATH}::${message}`);
     console.error(message);
   }
   console.error(CONTRACT_FOOTER);
