@@ -1,7 +1,7 @@
 gates:
   - name: issue-forms
-    cmd: "check-jsonschema --builtin-schema vendor.github-issue-forms $(bash .github/scripts/list-issue-forms.sh)"
-    remediation: "Correct the key or value that the output names, in the source that the header of that form names. Not a fix: editing the generated form here, or leaving it out of .github/scripts/list-issue-forms.sh."
+    cmd: "bash .github/scripts/list-issue-forms.sh >&2 && check-jsonschema --builtin-schema vendor.github-issue-forms $(bash .github/scripts/list-issue-forms.sh)"
+    remediation: "Compare the form that the output names with its copy in melodic-software/standards components/issue-body-contract/forms/. If they differ or the form is missing, restore that copy. If they are the same, correct the source that the form's header names; the standards sync then updates the form here. If the output names an unsafe path, rename that file with only letters, digits and hyphens. Not a fix: editing a generated form by hand, or leaving it out of .github/scripts/list-issue-forms.sh."
   - name: issue-template-chooser
     cmd: "check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml"
     remediation: "Correct the key or value that the output names in .github/ISSUE_TEMPLATE/config.yml. Not a fix: deleting the file."
