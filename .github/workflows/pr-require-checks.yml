@@ -96,6 +96,8 @@ jobs:
           persist-credentials: false
       - name: Test the repo-rules checker
         run: node --test .github/scripts/check-repo-rules.test.mjs
+      - name: Test the issue-form lister
+        run: node --test .github/scripts/list-issue-forms.test.mjs
       - name: Check repository rules
         run: node .github/scripts/check-repo-rules.mjs
 
