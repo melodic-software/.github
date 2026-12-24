@@ -1,0 +1,9 @@
+enabled: true
+globs: [".github/ISSUE_TEMPLATE/config.yml"]
+build-cmd: null
+test-cmd: null
+check-cmd: "check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml || { grep '^notes:' docs/conventions/ecosystems/issue-template-chooser.yaml >&2; false; }"
+fix-cmd: null
+code-fix-cmd: null
+install-hint: "install check-jsonschema as the install-hint in docs/conventions/ecosystems/yaml.org.yaml of melodic-software/standards says"
+notes: "Correct the key or value that the output names in .github/ISSUE_TEMPLATE/config.yml. Not a fix: deleting the file."
