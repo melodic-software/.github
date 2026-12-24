@@ -25,6 +25,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       options-json: '{"managed-files-guard":true}'
+      run-zizmor: true
       filters: |
         pr-sections:
           docs/conventions/source-control.yaml
@@ -32,8 +33,6 @@ jobs:
           .github/scripts/pr-section-drift*
           .github/workflows/pr-require-checks.yml
         schemas:
-          .github/**
-        workflows:
           .github/**
 
   validate-schemas:
@@ -64,8 +63,6 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-      - name: Check workflow naming
-        uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
 
   check-pr-sections:
     name: Check PR Sections
@@ -102,18 +99,10 @@ jobs:
       - name: Check repository rules
         run: node .github/scripts/check-repo-rules.mjs
 
-  pr-audit-workflows:
-    name: PR Audit Workflows
-    needs: run-checks
-    if: ${{ !cancelled() && needs.run-checks.result != 'skipped' && !contains(needs.run-checks.outputs.results, '"workflows":"false"') }}
-    permissions:
-      contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-
   ci-status:
     name: CI Status
     if: always()
-    needs: [run-checks, validate-schemas, check-pr-sections, check-repo-rules, pr-audit-workflows]
+    needs: [run-checks, validate-schemas, check-pr-sections, check-repo-rules]
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 3
     cache-mode: none
@@ -130,7 +119,6 @@ jobs:
               "scope-job": "run-checks",
               "scope-map": {
                 "validate-schemas": "schemas",
-                "check-pr-sections": "pr-sections",
-                "pr-audit-workflows": "workflows"
+                "check-pr-sections": "pr-sections"
               }
             }
