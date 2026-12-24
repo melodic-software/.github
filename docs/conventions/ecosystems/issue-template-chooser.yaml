@@ -6,4 +6,4 @@ check-cmd: "check-jsonschema --builtin-schema vendor.github-issue-config .github
 fix-cmd: null
 code-fix-cmd: null
 install-hint: "install check-jsonschema as the install-hint in docs/conventions/ecosystems/yaml.org.yaml of melodic-software/standards says"
-notes: "Correct the key or value that the output names in .github/ISSUE_TEMPLATE/config.yml. Not a fix: deleting the file."
+notes: "Correct the key or value that the output names in .github/ISSUE_TEMPLATE/config.yml. If the file was renamed, rename it back. If it is missing, restore it with git checkout origin/main -- .github/ISSUE_TEMPLATE/config.yml. Not a fix: deleting the file."
