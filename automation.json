@@ -4,9 +4,13 @@
   "checks": {
     "languages": ["javascript", "shell", "markdown", "yaml"],
     "staticAnalysis": {
-      "mode": "enforcing"
+      "tools": {
+        "biome": { "mode": "enforcing" },
+        "ast-grep": { "mode": "enforcing" }
+      }
     },
     "runChecks": {
+      "commentLintMaxFindings": 0,
       "markdownExtraGlobs": ".github/**/*.md"
     },
     "codeql": {
