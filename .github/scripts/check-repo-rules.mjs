@@ -486,7 +486,7 @@ export function checkReadmeInventory(readmeText, trackedFiles) {
     if (!isRepoPathToken(entry)) continue;
     if (isStaleEntry(entry, trackedFiles)) {
       issues.push(
-        `README.md: stale inventory entry matches no tracked file: ${entry}. Fix: correct or remove the entry. Not a fix: adding an empty file at that path.`,
+        `README.md: stale inventory entry matches no tracked file: ${entry}. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.`,
       );
     }
   }
