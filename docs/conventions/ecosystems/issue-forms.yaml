@@ -1,0 +1,13 @@
+enabled: true
+globs: [".github/ISSUE_TEMPLATE/**", ".github/scripts/list-issue-forms.sh"]
+build-cmd: null
+test-cmd: null
+check-cmd: "bash .github/scripts/list-issue-forms.sh >&2 && check-jsonschema --builtin-schema vendor.github-issue-forms $(bash .github/scripts/list-issue-forms.sh) || { grep '^notes:' docs/conventions/ecosystems/issue-forms.yaml >&2; false; }"
+fix-cmd: null
+code-fix-cmd: null
+requires:
+  check-cmd:
+    - name: check-jsonschema
+      probe: "check-jsonschema --version"
+      hint: "install check-jsonschema as the install-hint in docs/conventions/ecosystems/yaml.org.yaml of melodic-software/standards says"
+notes: "Always checks every form. Compare the form that the output names with its copy in melodic-software/standards components/issue-body-contract/forms/. If they differ or the form is missing, restore that copy. If they are the same, correct the source that the form's header names; the standards sync then updates the form here. If the output names an unsafe path, rename that file with only letters, digits and hyphens. Not a fix: editing a generated form by hand, or leaving it out of .github/scripts/list-issue-forms.sh."
