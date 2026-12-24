@@ -1,10 +1,1 @@
-enabled: true
-globs: ["*.mjs", "*.js"]
-project-discovery: []
-build-cmd: null
 test-cmd: "node --test .github/scripts/*.test.mjs"
-check-cmd: null
-fix-cmd: null
-code-fix-cmd: null
-install-hint: "Node.js 24 (node --test is built in); no npm install is needed"
-gates: []

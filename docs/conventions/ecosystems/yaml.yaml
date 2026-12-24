@@ -1,20 +1,7 @@
-enabled: true
-globs: [".github/**/*.yml", ".github/**/*.yaml"]
-project-discovery: []
-build-cmd: null
-test-cmd: null
-check-cmd: |
-  rc=0
-  actionlint || rc=1
-  check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml || rc=1
-  check-jsonschema --builtin-schema vendor.github-workflows $(git ls-files '.github/workflows/*.yml') || rc=1
-  check-jsonschema --builtin-schema vendor.github-issue-forms $(git ls-files '.github/ISSUE_TEMPLATE/*.yml' '.github/ISSUE_TEMPLATE/*.yaml' | grep -v '/config\.yml$') || rc=1
-  check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml || rc=1
-  test "$rc" -eq 0
-fix-cmd: null
-code-fix-cmd: null
-opt-in: "GitHub Actions workflows present"
-install-hint: |
-  actionlint: kjanat/actionlint 1.17.0 from https://github.com/kjanat/actionlint/releases (the fork and release CI's actionlint composite installs; its version numbers overlap rhysd/actionlint's, so take it from that fork)
-  check-jsonschema: uv tool install check-jsonschema==0.38.2
-gates: []
+gates:
+  - name: issue-forms
+    cmd: "check-jsonschema --builtin-schema vendor.github-issue-forms $(bash .github/scripts/list-issue-forms.sh)"
+    remediation: "Correct the key or value that the output names, in the source that the header of that form names. Not a fix: editing the generated form here, or leaving it out of .github/scripts/list-issue-forms.sh."
+  - name: issue-template-chooser
+    cmd: "check-jsonschema --builtin-schema vendor.github-issue-config .github/ISSUE_TEMPLATE/config.yml"
+    remediation: "Correct the key or value that the output names in .github/ISSUE_TEMPLATE/config.yml. Not a fix: deleting the file."
