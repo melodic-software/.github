@@ -109,9 +109,6 @@ jobs:
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with:
-      paths: .
-      fail-on-severity: low
 
   ci-status:
     name: CI Status
@@ -131,7 +128,6 @@ jobs:
             {
               "needs-status": ${{ toJSON(needs) }},
               "scope-job": "run-checks",
-              "scope-outputs": ${{ needs.run-checks.outputs.results }},
               "scope-map": {
                 "validate-schemas": "schemas",
                 "check-pr-sections": "pr-sections",

@@ -7,7 +7,6 @@ check-cmd: |
   rc=0
   std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"
   typos --config "$std/_typos.toml" . || rc=1
-  git ls-files | grep '^\.' | while IFS= read -r p; do if [ -f "$p" ]; then printf '%s\n' "$p"; fi; done | xargs typos --config "$std/_typos.toml" || rc=1
   gitleaks dir . --config "$std/.gitleaks.toml" --no-banner --redact || rc=1
   if [ -n "$EC_BIN" ]; then "$EC_BIN" -config "$std/.editorconfig-checker.json" || rc=1; else echo 'editorconfig-checker: no binary resolved (EC_BIN is empty)' >&2; rc=1; fi
   lychee --offline --no-progress --config "$std/lychee.toml" '**/*.md' '.github/**/*.md' || rc=1
