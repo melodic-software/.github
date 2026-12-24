@@ -22,7 +22,7 @@ because it 404s outside the organization).
   all but `pr-require-checks.yml` synced from `standards`),
   `.github/scripts/`, and `.github/dependabot.yml`.
 - **Quality & git config**: `.editorconfig` and `.gitattributes` (synced from
-  `standards`), `.gitignore`, `.git-blame-ignore-revs`, `_typos.toml`,
+  `standards`), `.gitignore`, `.git-blame-ignore-revs`,
   `.github/.markdownlint-cli2.jsonc`, and `lefthook.yml` (remote hooks from
   `standards`).
 - **Convention & review config**:
