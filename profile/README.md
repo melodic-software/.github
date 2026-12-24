@@ -2,8 +2,8 @@
 
 We build polyglot, .NET-first software with an AI-assisted development workflow.
 Our public repositories are currently the engineering platform behind that work:
-shared quality standards, CI building blocks, isolated runners, and the agent
-tooling we develop with.
+shared quality standards, CI building blocks, and the agent tooling we develop
+with.
 
 ## Public projects
 
@@ -13,9 +13,6 @@ tooling we develop with.
 - [ci-workflows](https://github.com/melodic-software/ci-workflows):
   configurable composite actions and reusable GitHub Actions workflows,
   aggregated by consumers into a single status gate.
-- [ci-runner](https://github.com/melodic-software/ci-runner): an official
-  Actions runner image plus a native Windows scale-set controller. Each job gets
-  a fresh, one-job Docker worker.
 - Reusable, repo-agnostic agent tooling, covering skills, agents, hooks, and MCP
   servers, published in
   [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins).
