@@ -1,6 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
   "schemaVersion": 1,
+  "workTracking": {
+    "provider": "github-issues",
+    "statusField": "Work status"
+  },
   "checks": {
     "languages": ["javascript", "shell", "markdown", "yaml"],
     "staticAnalysis": {
@@ -18,6 +22,9 @@
     }
   },
   "stages": {
+    "ad-hoc": {
+      "enabled": true
+    },
     "code-review": {
       "enabled": true,
       "mode": "enforcing",
@@ -85,6 +92,10 @@
         "branch-push",
         "pull-request-write"
       ]
+    },
+    "ad-hoc-agent": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
     }
   },
   "telemetry": {
