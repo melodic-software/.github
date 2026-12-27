@@ -25,6 +25,11 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3':
+        ref: 'v9.0.0'
+        commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
+        owner_id: 44036562
+        repo_id: 205262760
     'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951':
         ref: 'v10.4.2'
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
@@ -32,8 +37,9 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-79f2f069167c2b8e200816b303a6e17e7d702364'
+        commit: 'sha1-118b3349bcd167c3e844cb7dab73186153dda44a'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
+            - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
             - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
