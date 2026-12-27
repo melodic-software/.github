@@ -195,13 +195,19 @@ function parseCiStatusBlock(lines, ciStatusJob) {
 }
 
 function parseReportOptions(optionsRaw) {
-  if (!optionsRaw) return null;
+  if (!optionsRaw) return { status: "missing" };
   const sanitized = optionsRaw.replace(NEEDS_JSON_EXPRESSION, JSON.stringify(NEEDS_JSON_SENTINEL));
   try {
     const parsed = JSON.parse(sanitized);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { status: "invalid", error: "expected a JSON object" };
+    }
+    return { status: "ok", value: parsed };
+  } catch (error) {
+    return {
+      status: "invalid",
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -222,7 +228,7 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
   return errors;
 }
 
-function validateNeedsList(jobs, needsEntries, advisorySet) {
+function validateNeedsList(jobs, needsEntries) {
   const errors = [];
   const jobIds = new Set(jobs.map((job) => job.id));
   const seenNeeds = new Set();
@@ -245,17 +251,29 @@ function validateNeedsList(jobs, needsEntries, advisorySet) {
   }
 
   for (const job of jobs) {
-    if (job.id !== "ci-status" && !seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
+    if (job.id !== "ci-status" && !seenNeeds.has(job.id)) {
       errors.push({
         line: job.line,
-        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: marking it advisory.`,
+        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: leaving it unaggregated.`,
       });
     }
   }
   return errors;
 }
 
-function validateReportOptions(parsedOptions, reportLine) {
+function validateReportOptions(parsedResult, reportLine) {
+  if (parsedResult.status === "invalid") {
+    return {
+      errors: [
+        {
+          line: reportLine,
+          message: `ci-status options-json is not valid JSON (${parsedResult.error}). Fix: correct the JSON syntax in options-json. Not a fix: replacing options-json with a raw string.`,
+        },
+      ],
+      scopeMap: null,
+    };
+  }
+  const parsedOptions = parsedResult.status === "ok" ? parsedResult.value : null;
   const errors = [];
   if (!parsedOptions || parsedOptions["needs-status"] !== NEEDS_JSON_SENTINEL) {
     errors.push({
@@ -279,7 +297,7 @@ function validateReportOptions(parsedOptions, reportLine) {
   return { errors, scopeMap };
 }
 
-export function checkCiStatusNeeds(workflowText, advisoryJobs = []) {
+export function checkCiStatusNeeds(workflowText) {
   const lines = workflowText.split(/\r?\n/);
   const jobsStartIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
   if (jobsStartIndex === -1) {
@@ -306,13 +324,13 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = []) {
 
   const { needsEntries, optionsLine, optionsRaw } = parseCiStatusBlock(lines, ciStatusJob);
   const reportLine = optionsLine ?? ciStatusJob.line;
-  const parsedOptions = parseReportOptions(optionsRaw);
-  const { errors: optionErrors, scopeMap } = validateReportOptions(parsedOptions, reportLine);
+  const parsedResult = parseReportOptions(optionsRaw);
+  const { errors: optionErrors, scopeMap } = validateReportOptions(parsedResult, reportLine);
 
   return [
-    ...validateNeedsList(jobs, needsEntries, new Set(advisoryJobs)),
+    ...validateNeedsList(jobs, needsEntries),
     ...optionErrors,
-    ...checkSkipScopes(lines, jobs, scopeMap, reportLine),
+    ...(scopeMap === null ? [] : checkSkipScopes(lines, jobs, scopeMap, reportLine)),
   ];
 }
 
