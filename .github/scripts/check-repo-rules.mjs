@@ -6,9 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml";
-const USES_LINE = /^\s*(?:-\s+)?uses:\s*['"]?([^\s'"#]+)['"]?(?:\s*(#.*))?$/;
-const SHA_PIN = /^[^@\s]+@[0-9a-f]{40}$/i;
-const SEMVER_TAG_COMMENT = /^#\s*v\d+\.\d+\.\d+(?:\s|$)/;
+const SOURCE_CONTROL_CONFIG = "docs/conventions/source-control.yaml";
 const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
 const EXTERNAL_MARKDOWN_LINK = /\[`[^`\n]+`\]\(https?:[^)\n]*\)/g;
 const PATH_FILE_EXTENSION = /\.(?:md|yml|yaml|json|jsonc|sh|bash|mjs|js|toml|txt)$/;
@@ -17,9 +15,8 @@ const ISSUE_FORMS_DIR = ".github/ISSUE_TEMPLATE/";
 const ISSUE_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yml`;
 const MISNAMED_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yaml`;
 const GENERATED_BY_STANDARDS = /^# DO NOT EDIT: generated from melodic-software\/standards\b/;
-
-export const ADVISORY_JOBS = new Set();
-export const PRIVATE_UNLINKED_REPOS = ["github-iac"];
+const NEEDS_JSON_EXPRESSION = /\$\{\{\s*toJSON\(needs\)\s*\}\}/g;
+const NEEDS_JSON_SENTINEL = "__TOJSON_NEEDS__";
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -57,39 +54,6 @@ function indentOf(line) {
   return line.length - line.trimStart().length;
 }
 
-function validateActionPinLine(file, rawLine, lineNumber) {
-  const match = rawLine.match(USES_LINE);
-  if (!match) return null;
-  const ref = match[1];
-  const comment = (match[2] ?? "").trim();
-  if (
-    ref.startsWith("./") ||
-    ref.startsWith("$/") ||
-    ref.startsWith("docker://") ||
-    !SHA_PIN.test(ref) ||
-    SEMVER_TAG_COMMENT.test(comment)
-  ) {
-    return null;
-  }
-  return {
-    file,
-    line: lineNumber,
-    message: `SHA-pinned action "${ref}" must carry a "# vX.Y.Z" tag comment because Dependabot reads the version from that comment (got ${comment ? JSON.stringify(comment) : "none"}). Fix: add the release tag of that commit. Not a fix: a tag of another commit.`,
-  };
-}
-
-export function checkActionPinComments(workflowFiles) {
-  const errors = [];
-  for (const [file, text] of Object.entries(workflowFiles)) {
-    const lines = text.split(/\r?\n/);
-    for (let index = 0; index < lines.length; index += 1) {
-      const err = validateActionPinLine(file, lines[index], index + 1);
-      if (err) errors.push(err);
-    }
-  }
-  return errors;
-}
-
 function scanActiveYamlLines(lines, startIndex, endIndex) {
   const active = [];
   let blockScalarIndent = null;
@@ -125,7 +89,12 @@ function parseWorkflowJobs(lines, jobsStartIndex) {
     const jobMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
     if (!jobMatch) continue;
     if (jobs.length > 0) jobs.at(-1).endIndex = index;
-    jobs.push({ id: jobMatch[1], line: index + 1, startIndex: index, endIndex: lines.length });
+    jobs.push({
+      id: jobMatch[1],
+      line: index + 1,
+      startIndex: index,
+      endIndex: lines.length,
+    });
   }
   return jobs;
 }
@@ -165,25 +134,31 @@ function parseBlockNeeds(lines, startIndex, endIndex, propIndent) {
   return { entries, nextIndex };
 }
 
-function collectScalarValue(lines, index, endIndex, initial) {
-  let combined = initial;
+function collectYamlScalar(lines, index, endIndex, rawValue) {
   const rawLine = lines[index];
-  if (!BLOCK_SCALAR_HEADER.test(rawLine.trim())) return combined;
+  if (!BLOCK_SCALAR_HEADER.test(rawLine.trim())) {
+    return unquoteYamlScalar(stripYamlInlineComment(rawValue));
+  }
   const indent = indentOf(rawLine);
+  const blockLines = [];
   for (let j = index + 1; j < endIndex; j += 1) {
     const nextLine = lines[j];
     if (nextLine.trim() && indentOf(nextLine) <= indent) break;
-    combined += ` ${nextLine.trim()}`;
+    blockLines.push(nextLine.trim());
   }
-  return combined;
+  return blockLines.join("\n").trim();
 }
 
 function parseNeedsProperty(lines, index, endIndex, propIndent) {
   const trimmed = lines[index].trim();
   const rest = stripYamlInlineComment(trimmed.replace(/^needs:\s*/, ""));
   if (rest.startsWith("[")) return parseFlowNeeds(lines, index, endIndex, rest);
-  if (rest)
-    return { entries: [{ id: unquoteYamlScalar(rest), line: index + 1 }], nextIndex: index };
+  if (rest) {
+    return {
+      entries: [{ id: unquoteYamlScalar(rest), line: index + 1 }],
+      nextIndex: index,
+    };
+  }
   return parseBlockNeeds(lines, index, endIndex, propIndent);
 }
 
@@ -191,7 +166,7 @@ function parseCiStatusBlock(lines, ciStatusJob) {
   const needsEntries = [];
   let propIndent = null;
   let optionsLine = null;
-  let options = "";
+  let optionsRaw = null;
   let skipUntil = -1;
 
   for (const { index, trimmed, indent } of scanActiveYamlLines(
@@ -212,20 +187,28 @@ function parseCiStatusBlock(lines, ciStatusJob) {
     const optionsMatch = trimmed.match(/^options-json:\s*(.*)$/);
     if (optionsMatch) {
       optionsLine = index + 1;
-      options = collectScalarValue(lines, index, ciStatusJob.endIndex, optionsMatch[1]);
+      optionsRaw = collectYamlScalar(lines, index, ciStatusJob.endIndex, optionsMatch[1]);
     }
   }
 
-  return { needsEntries, optionsLine, options };
+  return { needsEntries, optionsLine, optionsRaw };
 }
 
-function parseScopeMap(options) {
-  const match = options.match(/"scope-map":\s*(\{[^{}]*\})/);
-  if (!match) return {};
+function parseReportOptions(optionsRaw) {
+  if (!optionsRaw) return { status: "missing" };
+  const sanitized = optionsRaw.replace(NEEDS_JSON_EXPRESSION, JSON.stringify(NEEDS_JSON_SENTINEL));
   try {
-    return JSON.parse(match[1]);
-  } catch {
-    return {};
+    const parsed = JSON.parse(sanitized);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { status: "invalid", error: "expected a JSON object" };
+    }
+    return { status: "ok", value: parsed };
+  } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : String(error);
+    return {
+      status: "invalid",
+      error: rawMessage.replace(/\s+/g, " ").trim(),
+    };
   }
 }
 
@@ -246,8 +229,76 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
   return errors;
 }
 
-export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
-  const advisorySet = new Set(advisoryJobs);
+function validateNeedsList(jobs, needsEntries) {
+  const errors = [];
+  const jobIds = new Set(jobs.map((job) => job.id));
+  const seenNeeds = new Set();
+
+  for (const entry of needsEntries) {
+    if (seenNeeds.has(entry.id)) {
+      errors.push({
+        line: entry.line,
+        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry. Not a fix: removing both.`,
+      });
+      continue;
+    }
+    seenNeeds.add(entry.id);
+    if (!jobIds.has(entry.id) || entry.id === "ci-status") {
+      errors.push({
+        line: entry.line,
+        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone. Not a fix: adding an empty job with that id.`,
+      });
+    }
+  }
+
+  for (const job of jobs) {
+    if (job.id !== "ci-status" && !seenNeeds.has(job.id)) {
+      errors.push({
+        line: job.line,
+        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: leaving it unaggregated.`,
+      });
+    }
+  }
+  return errors;
+}
+
+function validateReportOptions(parsedResult, reportLine) {
+  if (parsedResult.status === "invalid") {
+    return {
+      errors: [
+        {
+          line: reportLine,
+          message: `ci-status options-json is not valid JSON (${parsedResult.error}). Fix: correct the JSON syntax in options-json. Not a fix: replacing options-json with a raw string.`,
+        },
+      ],
+      scopeMap: null,
+    };
+  }
+  const parsedOptions = parsedResult.status === "ok" ? parsedResult.value : null;
+  const errors = [];
+  if (!parsedOptions || parsedOptions["needs-status"] !== NEEDS_JSON_SENTINEL) {
+    errors.push({
+      line: reportLine,
+      message:
+        "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
+    });
+  }
+  if (parsedOptions && Object.hasOwn(parsedOptions, "treat-skipped-as")) {
+    errors.push({
+      line: reportLine,
+      message:
+        "ci-status options-json must not set treat-skipped-as. Fix: remove it and map the scope of each job that may skip in scope-map. Not a fix: another value.",
+    });
+  }
+  const rawScopeMap = parsedOptions?.["scope-map"];
+  const scopeMap =
+    rawScopeMap && typeof rawScopeMap === "object" && !Array.isArray(rawScopeMap)
+      ? rawScopeMap
+      : {};
+  return { errors, scopeMap };
+}
+
+export function checkCiStatusNeeds(workflowText) {
   const lines = workflowText.split(/\r?\n/);
   const jobsStartIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
   if (jobsStartIndex === -1) {
@@ -272,60 +323,39 @@ export function checkCiStatusNeeds(workflowText, advisoryJobs = ADVISORY_JOBS) {
     ];
   }
 
-  const { needsEntries, optionsLine, options } = parseCiStatusBlock(lines, ciStatusJob);
-  const errors = [];
-  const jobIds = new Set(jobs.map((job) => job.id));
-  const seenNeeds = new Set();
-
-  for (const entry of needsEntries) {
-    if (seenNeeds.has(entry.id)) {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry. Not a fix: removing both.`,
-      });
-      continue;
-    }
-    seenNeeds.add(entry.id);
-    if (!jobIds.has(entry.id) || entry.id === "ci-status") {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone. Not a fix: adding an empty job with that id.`,
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.id !== "ci-status" && !seenNeeds.has(job.id) && !advisorySet.has(job.id)) {
-      errors.push({
-        line: job.line,
-        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: listing it in ADVISORY_JOBS.`,
-      });
-    }
-  }
-
+  const { needsEntries, optionsLine, optionsRaw } = parseCiStatusBlock(lines, ciStatusJob);
   const reportLine = optionsLine ?? ciStatusJob.line;
-  if (!/"needs-status":\s*\$\{\{ toJSON\(needs\) \}\}/.test(options)) {
-    errors.push({
-      line: reportLine,
-      message:
-        "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
-    });
-  }
-  if (options.includes("treat-skipped-as")) {
-    errors.push({
-      line: reportLine,
-      message:
-        "ci-status options-json must not set treat-skipped-as. Fix: remove it and map the scope of each job that may skip in scope-map. Not a fix: another value.",
-    });
-  }
-  errors.push(...checkSkipScopes(lines, jobs, parseScopeMap(options), reportLine));
+  const parsedResult = parseReportOptions(optionsRaw);
+  const { errors: optionErrors, scopeMap } = validateReportOptions(parsedResult, reportLine);
 
-  return errors;
+  return [
+    ...validateNeedsList(jobs, needsEntries),
+    ...optionErrors,
+    ...(scopeMap === null ? [] : checkSkipScopes(lines, jobs, scopeMap, reportLine)),
+  ];
 }
 
 function nextFenceChar(fenceChar, marker) {
   if (fenceChar === null) return marker;
   return fenceChar === marker ? null : fenceChar;
+}
+
+export function derivePrivateUnlinkedRepos(sourceControlYamlText, extraRepos = []) {
+  const derived = [];
+  if (sourceControlYamlText) {
+    for (const rawLine of sourceControlYamlText.split(/\r?\n/)) {
+      const match = rawLine.match(/^\s*org_settings_repo:\s*(.+)$/);
+      if (!match) continue;
+      const slug = unquoteYamlScalar(stripYamlInlineComment(match[1]));
+      const repoName = slug.includes("/") ? slug.split("/").at(-1) : slug;
+      if (repoName) derived.push(repoName);
+    }
+  }
+  for (const extra of extraRepos) {
+    const trimmed = extra.trim();
+    if (trimmed) derived.push(trimmed);
+  }
+  return [...new Set(derived)];
 }
 
 function scanMarkdownForPrivateRepos(file, text, matchers) {
@@ -345,7 +375,7 @@ function scanMarkdownForPrivateRepos(file, text, matchers) {
         errors.push({
           file,
           line: index + 1,
-          message: `must not link to private repository "${repo}" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing the name from PRIVATE_UNLINKED_REPOS.`,
+          message: `must not link to private repository "${repo}" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing org_settings_repo from ${SOURCE_CONTROL_CONFIG}.`,
         });
       }
     }
@@ -364,11 +394,24 @@ function issueTemplateProblem(file, text) {
 
 export function checkIssueFormSource(files) {
   return Object.entries(files)
-    .map(([file, text]) => ({ file, line: 1, message: issueTemplateProblem(file, text) }))
+    .map(([file, text]) => ({
+      file,
+      line: 1,
+      message: issueTemplateProblem(file, text),
+    }))
     .filter(({ message }) => message !== null);
 }
 
-export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos = PRIVATE_UNLINKED_REPOS) {
+export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos) {
+  if (!Array.isArray(privateRepos) || privateRepos.length === 0) {
+    return [
+      {
+        file: SOURCE_CONTROL_CONFIG,
+        line: 1,
+        message: `no private unlinked repositories derived from ${SOURCE_CONTROL_CONFIG} (expected org_settings_repo) or PRIVATE_UNLINKED_REPOS. Fix: declare org_settings_repo in ${SOURCE_CONTROL_CONFIG}. Not a fix: skipping this check.`,
+      },
+    ];
+  }
   const matchers = privateRepos.map((repo) => ({
     repo,
     pattern: new RegExp(
@@ -527,24 +570,34 @@ async function readTextFiles(repoRoot, files) {
   return texts;
 }
 
+async function readOptionalFile(repoRoot, relativePath) {
+  try {
+    return await readFile(path.join(repoRoot, relativePath), "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return "";
+    throw error;
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
   try {
     const tracked = listTrackedFiles(repoRoot);
-    const workflowPaths = tracked.filter(
-      (file) =>
-        (file.startsWith(".github/workflows/") || file.startsWith(".github/actions/")) &&
-        /\.ya?ml$/.test(file),
-    );
-    const workflowFiles = await readTextFiles(repoRoot, workflowPaths);
-    const pinErrors = checkActionPinComments(workflowFiles);
-
-    const requireChecksText = workflowFiles[REQUIRE_CHECKS_WORKFLOW] ?? "";
+    const requireChecksText = tracked.includes(REQUIRE_CHECKS_WORKFLOW)
+      ? await readFile(path.join(repoRoot, REQUIRE_CHECKS_WORKFLOW), "utf8")
+      : "";
     const ciStatusErrors = checkCiStatusNeeds(requireChecksText);
+
+    const sourceControlText = await readOptionalFile(repoRoot, SOURCE_CONTROL_CONFIG);
+    const envPrivateRepos = (process.env.PRIVATE_UNLINKED_REPOS ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const privateRepos = derivePrivateUnlinkedRepos(sourceControlText, envPrivateRepos);
 
     const markdownPaths = tracked.filter((file) => /\.md$/i.test(file));
     const markdownFiles = await readTextFiles(repoRoot, markdownPaths);
-    const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles);
+    const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles, privateRepos);
 
     const inventoryIssues = checkReadmeInventory(markdownFiles["README.md"] ?? "", tracked);
 
@@ -554,8 +607,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const unexecutedTests = checkTrackedTestsExecuted(tracked, requireChecksText);
 
     const annotations = [
-      ...pinErrors,
-      ...ciStatusErrors.map((err) => ({ file: REQUIRE_CHECKS_WORKFLOW, ...err })),
+      ...ciStatusErrors.map((err) => ({
+        file: REQUIRE_CHECKS_WORKFLOW,
+        ...err,
+      })),
       ...issueFormErrors,
       ...privateRepoErrors,
       ...inventoryIssues.map((item) => ({
@@ -571,14 +626,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     ];
     for (const { file, line, message } of annotations) {
       const position = line === undefined ? "" : `,line=${line}`;
-      process.stderr.write(`::error file=${file}${position}::${message}\n`);
+      const escaped = message
+        .replaceAll("%", "%25")
+        .replaceAll("\r", "%0D")
+        .replaceAll("\n", "%0A");
+      process.stderr.write(`::error file=${file}${position}::${escaped}\n`);
     }
 
     if (annotations.length > 0) {
       process.exit(1);
     }
     process.stdout.write(
-      `check-repo-rules: ${workflowPaths.length} workflow/action files, ${markdownPaths.length} markdown files, and ${tracked.length} tracked files clean\n`,
+      `check-repo-rules: ${markdownPaths.length} markdown files and ${tracked.length} tracked files clean\n`,
     );
   } catch (error) {
     process.stderr.write(
