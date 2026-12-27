@@ -86,6 +86,7 @@ jobs:
     name: Check Repo Rules
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    cache-mode: none
     permissions:
       contents: read
     steps:
