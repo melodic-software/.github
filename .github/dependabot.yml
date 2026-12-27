@@ -11,27 +11,37 @@ updates:
     cooldown:
       default-days: 7
       exclude:
-        - actions/*
-        - github/*
-        - dependabot/*
-        - anthropics/*
+        - "melodic-software/*"
+        - "actions/*"
+        - "github/*"
+        - "dependabot/*"
+        - "microsoft/*"
+        - "azure/*"
+        - "anthropics/*"
+        - "google/*"
+        - "google-github-actions/*"
+        - "openai/*"
     groups:
-      # Listed before the catch-all because a dependency joins the first group it matches:
-      # https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#groups--
-      vendor-actions:
+      platform-actions:
         patterns:
-          - actions/*
-          - github/*
-          - dependabot/*
-          - anthropics/*
+          - "melodic-software/*"
+          - "actions/*"
+          - "github/*"
+          - "dependabot/*"
+          - "microsoft/*"
+          - "azure/*"
+          - "anthropics/*"
+          - "google/*"
+          - "google-github-actions/*"
+          - "openai/*"
         update-types: [minor, patch]
       ecosystem-actions:
         patterns:
-          - astral-sh/*
-          - docker/*
-          - pulumi/*
-          - tailscale/*
+          - "astral-sh/*"
+          - "docker/*"
+          - "pulumi/*"
+          - "tailscale/*"
         update-types: [minor, patch]
       github-actions:
         patterns:
-          - '*'
+          - "*"
