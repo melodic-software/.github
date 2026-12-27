@@ -19,5 +19,4 @@ Repository-specific review policy for `melodic-software/.github` (public organiz
 
 ## Break-glass
 
-- Red-`main` recovery reverts and urgent `SECURITY.md` disclosure fixes labeled `break-glass` may bypass non-security ceremony once deterministic checks pass.
-- Break-glass never relaxes public-repo secret scanning, workflow trigger guards, or `docs/review/policy.md` self-edit review.
+- Inherits [`policy-defaults.md`](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md) for red-`main` reverts and urgent `SECURITY.md` disclosure fixes labeled `break-glass`; never relaxes public-repo secret scanning, workflow trigger guards, or `docs/review/policy.md` self-edit review.
