@@ -204,9 +204,10 @@ function parseReportOptions(optionsRaw) {
     }
     return { status: "ok", value: parsed };
   } catch (error) {
+    const rawMessage = error instanceof Error ? error.message : String(error);
     return {
       status: "invalid",
-      error: error instanceof Error ? error.message : String(error),
+      error: rawMessage.replace(/\s+/g, " ").trim(),
     };
   }
 }
@@ -625,7 +626,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     ];
     for (const { file, line, message } of annotations) {
       const position = line === undefined ? "" : `,line=${line}`;
-      process.stderr.write(`::error file=${file}${position}::${message}\n`);
+      const escaped = message
+        .replaceAll("%", "%25")
+        .replaceAll("\r", "%0D")
+        .replaceAll("\n", "%0A");
+      process.stderr.write(`::error file=${file}${position}::${escaped}\n`);
     }
 
     if (annotations.length > 0) {

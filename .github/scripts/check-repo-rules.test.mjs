@@ -557,6 +557,34 @@ describe("command line", () => {
     assert.match(stderr, /README\.md.*Fix: .*Not a fix: /);
   });
 
+  it("emits a single-line annotation for malformed multi-line options-json", (t) => {
+    const result = runInRepo(t, {
+      [workflowPath]: [
+        "jobs:",
+        "  ci-status:",
+        "    needs: []",
+        "    steps:",
+        "      - with:",
+        "          options-json: |",
+        "            {",
+        '              "needs-status": unquoted_value',
+        "            }",
+      ].join("\n"),
+      [sourceControlPath]: sourceControlText,
+      "README.md": [
+        "## What's here",
+        "- `README.md`, `.github/`, `docs/conventions/source-control.yaml`",
+      ].join("\n"),
+    });
+    assert.equal(result.status, 1);
+    const lines = result.stderr.trim().split("\n");
+    assert.equal(lines.length, 1);
+    assert.match(
+      lines[0],
+      /^::error file=\.github\/workflows\/pr-require-checks\.yml,line=6::.*options-json is not valid JSON.*Fix: .*Not a fix: /,
+    );
+  });
+
   it("prints a summary and exits 0 when the repository is clean", (t) => {
     const result = runInRepo(t, {
       [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
