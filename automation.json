@@ -1,10 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
   "schemaVersion": 1,
-  "workTracking": {
-    "provider": "github-issues",
-    "statusField": "Work status"
-  },
   "checks": {
     "languages": ["javascript", "shell", "markdown", "yaml"],
     "staticAnalysis": {
@@ -26,35 +22,21 @@
       "enabled": true
     },
     "code-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": ["findings"]
     },
     "security-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": ["findings"]
     },
     "merge-risk": {
-      "enabled": true,
-      "mode": "tiered",
-      "escalateOn": ["security-path", "billing"],
       "semanticClassifier": {
         "enabled": true,
         "mode": "advisory"
       }
     },
     "spec-verify": {
-      "enabled": false,
       "mode": "off"
     },
-    "pull-request-unblocking": {
-      "enabled": true
-    },
     "pull-request-merging": {
-      "enabled": true
-    },
-    "telemetry-analysis": {
       "enabled": true
     }
   },
@@ -97,11 +79,5 @@
       "enabled": true,
       "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
     }
-  },
-  "telemetry": {
-    "sink": "jsonl-artifact"
-  },
-  "policyCascade": {
-    "enabled": true
   }
 }
