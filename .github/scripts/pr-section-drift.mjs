@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
 const SOURCE_CONTROL_HEADING = "pr_body_required_sections";
+const OPTIONAL_TEMPLATE_SECTIONS = new Set(["Related"]);
 const CONTRACT_FOOTER =
   "The synced .github/PULL_REQUEST_TEMPLATE.md comes from melodic-software/standards " +
   "components/pr-convention-policy/policy.json. " +
@@ -86,12 +87,16 @@ export function formatList(names) {
   return `[${names.join(", ")}]`;
 }
 
-export function collectDrift(templateHeadings, sourceControlSections) {
-  if (isDeepStrictEqual(sourceControlSections, templateHeadings)) {
+export function selectRequiredSections(templateHeadings) {
+  return templateHeadings.filter((name) => !OPTIONAL_TEMPLATE_SECTIONS.has(name));
+}
+
+export function collectDrift(requiredSections, sourceControlSections) {
+  if (isDeepStrictEqual(sourceControlSections, requiredSections)) {
     return [];
   }
   return [
-    `drift: ${SOURCE_CONTROL_PATH} ${SOURCE_CONTROL_HEADING} ${formatList(sourceControlSections)} != ${TEMPLATE_PATH} ## headings ${formatList(templateHeadings)}`,
+    `drift: ${SOURCE_CONTROL_PATH} ${SOURCE_CONTROL_HEADING} ${formatList(sourceControlSections)} != ${TEMPLATE_PATH} required ## headings ${formatList(requiredSections)}`,
   ];
 }
 
@@ -105,11 +110,11 @@ function emitErrors(messages) {
 
 async function runCheck(repoRoot) {
   const read = (relativePath) => readFile(path.join(repoRoot, relativePath), "utf8");
-  const templateHeadings = parseTemplateHeadings(await read(TEMPLATE_PATH));
+  const requiredSections = selectRequiredSections(parseTemplateHeadings(await read(TEMPLATE_PATH)));
   const sourceControlSections = parseSourceControlSections(await read(SOURCE_CONTROL_PATH));
   return {
-    templateHeadings,
-    errors: collectDrift(templateHeadings, sourceControlSections),
+    requiredSections,
+    errors: collectDrift(requiredSections, sourceControlSections),
   };
 }
 
@@ -120,13 +125,13 @@ if (invokedDirectly) {
     ? path.resolve(process.argv[2])
     : fileURLToPath(new URL("../..", import.meta.url));
   try {
-    const { templateHeadings, errors } = await runCheck(repoRoot);
+    const { requiredSections, errors } = await runCheck(repoRoot);
     if (errors.length > 0) {
       emitErrors(errors);
       process.exit(1);
     }
     process.stdout.write(
-      `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(templateHeadings)}\n`,
+      `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(requiredSections)}\n`,
     );
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

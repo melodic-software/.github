@@ -13,13 +13,15 @@ import {
   formatList,
   parseSourceControlSections,
   parseTemplateHeadings,
+  selectRequiredSections,
   stripHtmlComments,
 } from "./pr-section-drift.mjs";
 
 const SCRIPT_PATH = fileURLToPath(new URL("./pr-section-drift.mjs", import.meta.url));
 const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
-const SECTIONS = ["Summary", "Fix", "Verification", "Related"];
+const SECTIONS = ["Summary", "Fix", "Verification"];
+const OPTIONAL_SECTION = "Related";
 
 function sourceControl(...names) {
   return [
@@ -166,32 +168,43 @@ describe("parseSourceControlSections", () => {
   });
 });
 
+describe("selectRequiredSections", () => {
+  it("drops the optional section and keeps the required ones in order", () => {
+    assert.deepEqual(selectRequiredSections([...SECTIONS, OPTIONAL_SECTION]), SECTIONS);
+    assert.deepEqual(selectRequiredSections(SECTIONS), SECTIONS);
+  });
+
+  it("keeps an unknown section, so a new upstream section is still drift", () => {
+    assert.deepEqual(selectRequiredSections([...SECTIONS, "Extra"]), [...SECTIONS, "Extra"]);
+  });
+});
+
 describe("collectDrift", () => {
   it("returns empty array when source-control sections match template headings in order", () => {
     assert.deepEqual(collectDrift(SECTIONS, [...SECTIONS]), []);
   });
 
   it("reports a missing section in source-control.yaml", () => {
-    const errors = collectDrift(SECTIONS, ["Summary", "Fix", "Verification"]);
+    const errors = collectDrift(SECTIONS, ["Summary", "Fix"]);
     assert.equal(errors.length, 1);
     assert.match(
       errors[0],
-      /^drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Fix, Verification\] != \.github\/PULL_REQUEST_TEMPLATE\.md ## headings \[Summary, Fix, Verification, Related\]$/,
+      /^drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Fix\] != \.github\/PULL_REQUEST_TEMPLATE\.md required ## headings \[Summary, Fix, Verification\]$/,
     );
   });
 
   it("reports an extra section in source-control.yaml", () => {
     const errors = collectDrift(SECTIONS, [...SECTIONS, "Extra"]);
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /\[Summary, Fix, Verification, Related, Extra\]/);
+    assert.match(errors[0], /\[Summary, Fix, Verification, Extra\]/);
   });
 
   it("reports reordered sections in source-control.yaml", () => {
-    const errors = collectDrift(SECTIONS, ["Summary", "Verification", "Fix", "Related"]);
+    const errors = collectDrift(SECTIONS, ["Summary", "Verification", "Fix"]);
     assert.equal(errors.length, 1);
     assert.match(
       errors[0],
-      /source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\]/,
+      /source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix\]/,
     );
   });
 });
@@ -212,20 +225,37 @@ describe("CLI", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(
       result.stdout,
-      /pr-section-drift: docs\/conventions\/source-control\.yaml matches \.github\/PULL_REQUEST_TEMPLATE\.md \[Summary, Fix, Verification, Related\]/,
+      /pr-section-drift: docs\/conventions\/source-control\.yaml matches \.github\/PULL_REQUEST_TEMPLATE\.md \[Summary, Fix, Verification\]/,
     );
     assert.equal(result.stderr, "");
+  });
+
+  it("exits 0 when the template still shows the optional section as a heading", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS, OPTIONAL_SECTION),
+      [SOURCE_CONTROL_PATH]: sourceControl(...SECTIONS),
+    });
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  it("exits 1 when source-control.yaml requires the optional section", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS, OPTIONAL_SECTION),
+      [SOURCE_CONTROL_PATH]: sourceControl(...SECTIONS, OPTIONAL_SECTION),
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /\[Summary, Fix, Verification, Related\] != /);
   });
 
   it("exits 1 with ::error annotation on docs/conventions/source-control.yaml when sections drift", (t) => {
     const result = runInRepo(t, {
       [TEMPLATE_PATH]: template(...SECTIONS),
-      [SOURCE_CONTROL_PATH]: sourceControl("Summary", "Verification", "Fix", "Related"),
+      [SOURCE_CONTROL_PATH]: sourceControl("Summary", "Verification", "Fix"),
     });
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /^::error file=docs\/conventions\/source-control\.yaml::drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix, Related\] != \.github\/PULL_REQUEST_TEMPLATE\.md ## headings \[Summary, Fix, Verification, Related\]/m,
+      /^::error file=docs\/conventions\/source-control\.yaml::drift: docs\/conventions\/source-control\.yaml pr_body_required_sections \[Summary, Verification, Fix\] != \.github\/PULL_REQUEST_TEMPLATE\.md required ## headings \[Summary, Fix, Verification\]/m,
     );
   });
 
