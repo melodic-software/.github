@@ -140,7 +140,7 @@ jobs:
 
   ci-status:
     name: CI Status
-    if: ${{ !cancelled() }}
+    if: always()
     needs: [detect-changes, run-checks, validate-schemas, check-pr-sections, check-repo-rules]
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 3
