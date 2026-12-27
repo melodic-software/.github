@@ -27,6 +27,5 @@ because it 404s outside the organization).
   `standards`).
 - **Convention & review config**:
   `docs/review/policy.md`,
-  `docs/conventions/source-control.yaml`,
-  `docs/conventions/work-items.yaml`, and
+  `docs/conventions/source-control.yaml`, and
   `docs/conventions/ecosystems/*.yaml`.
