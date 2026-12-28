@@ -3,6 +3,7 @@
   "schemaVersion": 1,
   "checks": {
     "languages": ["javascript", "shell", "markdown", "yaml"],
+    "prePrCommand": "bash scripts/pre-pr-check.sh",
     "staticAnalysis": {
       "tools": {
         "biome": { "mode": "enforcing" },
