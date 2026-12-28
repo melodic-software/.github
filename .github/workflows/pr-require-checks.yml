@@ -5,7 +5,7 @@ run-name: >-
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
   schedule:
@@ -152,6 +152,7 @@ jobs:
         id: report
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
+          draft: refuse
           options-json: |
             {
               "needs-status": ${{ toJSON(needs) }},
