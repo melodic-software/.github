@@ -219,6 +219,15 @@ describe("resolveSourceControlSections", () => {
       /no top-level pr_body_required_sections list or standards_repository found/,
     );
   });
+
+  it("fails closed when pr_body_required_sections uses unsupported inline YAML syntax alongside standards_repository", () => {
+    const text =
+      "standards_repository: melodic-software/standards\npr_body_required_sections: [Summary, Verification]\n";
+    assertDriftError(
+      () => resolveSourceControlSections(text),
+      /no top-level pr_body_required_sections/,
+    );
+  });
 });
 
 describe("selectRequiredSections", () => {

@@ -109,7 +109,7 @@ export function parseStandardsRepository(yamlText, location = SOURCE_CONTROL_PAT
 }
 
 export function resolveSourceControlSections(yamlText, location = SOURCE_CONTROL_PATH) {
-  const keyRe = new RegExp(`^${SOURCE_CONTROL_HEADING}:\\s*(#.*)?$`, "m");
+  const keyRe = new RegExp(`^${SOURCE_CONTROL_HEADING}:`, "m");
   if (keyRe.test(yamlText)) {
     return {
       inherited: false,
