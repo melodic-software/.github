@@ -8,10 +8,6 @@ readonly ISSUE_CHOOSER_CONFIG='.github/ISSUE_TEMPLATE/config.yml'
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-skip() {
-  echo "SKIP: $1" >&2
-}
-
 run_repo_checks() {
   node --test "$CHECKS_DIR"/*.test.mjs
   node "$CHECKS_DIR/check-repo-rules.mjs"
@@ -30,7 +26,7 @@ check_issue_forms() {
     check-jsonschema --builtin-schema vendor.github-issue-forms "${forms[@]}"
     check-jsonschema --builtin-schema vendor.github-issue-config "$ISSUE_CHOOSER_CONFIG"
   else
-    skip "check-jsonschema unavailable; issue-form schema validation skipped (CI runs it)"
+    echo "SKIP: check-jsonschema unavailable; issue-form schema validation skipped (CI runs it)" >&2
   fi
 }
 
