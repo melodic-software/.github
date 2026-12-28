@@ -1,5 +1,7 @@
 # .github
 
+<!-- Keep "What's here" in step with files added, moved, or removed. -->
+
 Organization-wide community-health defaults for the
 [`melodic-software`](https://github.com/melodic-software) GitHub organization.
 
