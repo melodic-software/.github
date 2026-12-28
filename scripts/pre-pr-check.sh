@@ -25,22 +25,14 @@ list_tracked() {
   printf '%s\n' "$files"
 }
 
-check_shell_syntax() {
+# Usage: check_syntax <pathspec> <checker> [arg...]
+check_syntax() {
   local files f
-  files="$(list_tracked "$SHELL_PATHSPEC")"
+  files="$(list_tracked "$1")"
+  shift
   while IFS= read -r f; do
     if [[ -f "$f" ]]; then
-      bash -n "$f"
-    fi
-  done <<<"$files"
-}
-
-check_module_syntax() {
-  local files f
-  files="$(list_tracked "$MODULE_PATHSPEC")"
-  while IFS= read -r f; do
-    if [[ -f "$f" ]]; then
-      node --check "$f"
+      "$@" "$f"
     fi
   done <<<"$files"
 }
@@ -86,8 +78,8 @@ check_issue_forms() {
   fi
 }
 
-check_shell_syntax
-check_module_syntax
+check_syntax "$SHELL_PATHSPEC" bash -n
+check_syntax "$MODULE_PATHSPEC" node --check
 check_json_syntax
 run_repo_checks
 check_issue_forms
