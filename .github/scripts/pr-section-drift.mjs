@@ -8,6 +8,8 @@ import { isDeepStrictEqual } from "node:util";
 const TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 const SOURCE_CONTROL_PATH = "docs/conventions/source-control.yaml";
 const SOURCE_CONTROL_HEADING = "pr_body_required_sections";
+const STANDARDS_REPOSITORY_KEY = "standards_repository";
+const REPOSITORY_SLUG_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const OPTIONAL_TEMPLATE_SECTIONS = new Set(["Related"]);
 const CONTRACT_FOOTER =
   "The synced .github/PULL_REQUEST_TEMPLATE.md comes from melodic-software/standards " +
@@ -83,6 +85,49 @@ export function parseSourceControlSections(yamlText, location = SOURCE_CONTROL_P
   return names;
 }
 
+export function parseStandardsRepository(yamlText, location = SOURCE_CONTROL_PATH) {
+  const lines = yamlText.split(/\r?\n/);
+  const keyRe = new RegExp(`^${STANDARDS_REPOSITORY_KEY}:(.*)$`);
+  const matches = lines.flatMap((line) => {
+    const match = line.match(keyRe);
+    return match ? [match[1]] : [];
+  });
+  if (matches.length === 0) {
+    return null;
+  }
+  if (matches.length > 1) {
+    throw new DriftError(`${location}: ${STANDARDS_REPOSITORY_KEY} appears more than once`);
+  }
+  const value = matches[0]
+    .replace(/\s+#.*$/, "")
+    .trim()
+    .replace(/^(["'])(.*)\1$/, "$2");
+  if (!REPOSITORY_SLUG_RE.test(value)) {
+    throw new DriftError(`${location}: ${STANDARDS_REPOSITORY_KEY} must be an owner/repo slug`);
+  }
+  return value;
+}
+
+export function resolveSourceControlSections(yamlText, location = SOURCE_CONTROL_PATH) {
+  const keyRe = new RegExp(`^${SOURCE_CONTROL_HEADING}:\\s*(#.*)?$`, "m");
+  if (keyRe.test(yamlText)) {
+    return {
+      inherited: false,
+      sections: parseSourceControlSections(yamlText, location),
+    };
+  }
+  const standardsRepository = parseStandardsRepository(yamlText, location);
+  if (standardsRepository !== null) {
+    return {
+      inherited: true,
+      standardsRepository,
+    };
+  }
+  throw new DriftError(
+    `${location}: no top-level ${SOURCE_CONTROL_HEADING} list or ${STANDARDS_REPOSITORY_KEY} found`,
+  );
+}
+
 export function formatList(names) {
   return `[${names.join(", ")}]`;
 }
@@ -111,10 +156,19 @@ function emitErrors(messages) {
 async function runCheck(repoRoot) {
   const read = (relativePath) => readFile(path.join(repoRoot, relativePath), "utf8");
   const requiredSections = selectRequiredSections(parseTemplateHeadings(await read(TEMPLATE_PATH)));
-  const sourceControlSections = parseSourceControlSections(await read(SOURCE_CONTROL_PATH));
+  const resolved = resolveSourceControlSections(await read(SOURCE_CONTROL_PATH));
+  if (resolved.inherited) {
+    return {
+      requiredSections,
+      inherited: true,
+      standardsRepository: resolved.standardsRepository,
+      errors: [],
+    };
+  }
   return {
     requiredSections,
-    errors: collectDrift(requiredSections, sourceControlSections),
+    inherited: false,
+    errors: collectDrift(requiredSections, resolved.sections),
   };
 }
 
@@ -125,14 +179,20 @@ if (invokedDirectly) {
     ? path.resolve(process.argv[2])
     : fileURLToPath(new URL("../..", import.meta.url));
   try {
-    const { requiredSections, errors } = await runCheck(repoRoot);
+    const { requiredSections, inherited, standardsRepository, errors } = await runCheck(repoRoot);
     if (errors.length > 0) {
       emitErrors(errors);
       process.exit(1);
     }
-    process.stdout.write(
-      `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(requiredSections)}\n`,
-    );
+    if (inherited) {
+      process.stdout.write(
+        `pr-section-drift: ${SOURCE_CONTROL_PATH} inherits ${SOURCE_CONTROL_HEADING} from ${standardsRepository}; ${TEMPLATE_PATH} declares ${formatList(requiredSections)}\n`,
+      );
+    } else {
+      process.stdout.write(
+        `pr-section-drift: ${SOURCE_CONTROL_PATH} matches ${TEMPLATE_PATH} ${formatList(requiredSections)}\n`,
+      );
+    }
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exit(1);

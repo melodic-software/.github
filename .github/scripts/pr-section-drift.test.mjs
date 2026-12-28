@@ -12,7 +12,9 @@ import {
   DriftError,
   formatList,
   parseSourceControlSections,
+  parseStandardsRepository,
   parseTemplateHeadings,
+  resolveSourceControlSections,
   selectRequiredSections,
   stripHtmlComments,
 } from "./pr-section-drift.mjs";
@@ -168,6 +170,57 @@ describe("parseSourceControlSections", () => {
   });
 });
 
+describe("parseStandardsRepository", () => {
+  it("reads an owner/repo slug and strips comments and quotes", () => {
+    assert.equal(
+      parseStandardsRepository('standards_repository: "melodic-software/standards" # org\n'),
+      "melodic-software/standards",
+    );
+  });
+
+  it("returns null when standards_repository is absent", () => {
+    assert.equal(parseStandardsRepository("babysit_loop_merge: c3-autonomous\n"), null);
+  });
+
+  it("fails with DriftError on malformed or duplicate standards_repository", () => {
+    assertDriftError(
+      () => parseStandardsRepository("standards_repository: not-a-slug\n"),
+      /must be an owner\/repo slug/,
+    );
+    assertDriftError(
+      () =>
+        parseStandardsRepository(
+          "standards_repository: melodic-software/standards\nstandards_repository: melodic-software/other\n",
+        ),
+      /appears more than once/,
+    );
+  });
+});
+
+describe("resolveSourceControlSections", () => {
+  it("inherits org defaults when pr_body_required_sections is omitted and standards_repository is set", () => {
+    assert.deepEqual(
+      resolveSourceControlSections("standards_repository: melodic-software/standards\n"),
+      { inherited: true, standardsRepository: "melodic-software/standards" },
+    );
+  });
+
+  it("prefers local pr_body_required_sections when declared alongside standards_repository", () => {
+    const text = `standards_repository: melodic-software/standards\n${sourceControl("Summary")}`;
+    assert.deepEqual(resolveSourceControlSections(text), {
+      inherited: false,
+      sections: ["Summary"],
+    });
+  });
+
+  it("fails closed when both pr_body_required_sections and standards_repository are absent", () => {
+    assertDriftError(
+      () => resolveSourceControlSections("babysit_loop_merge: c3-autonomous\n"),
+      /no top-level pr_body_required_sections list or standards_repository found/,
+    );
+  });
+});
+
 describe("selectRequiredSections", () => {
   it("drops the optional section and keeps the required ones in order", () => {
     assert.deepEqual(selectRequiredSections([...SECTIONS, OPTIONAL_SECTION]), SECTIONS);
@@ -275,6 +328,31 @@ describe("CLI", () => {
     });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /repeated `## ` headings: Summary/);
+  });
+
+  it("exits 0 when source-control.yaml inherits from standards_repository", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS, OPTIONAL_SECTION),
+      [SOURCE_CONTROL_PATH]: "standards_repository: melodic-software/standards\n",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /pr-section-drift: docs\/conventions\/source-control\.yaml inherits pr_body_required_sections from melodic-software\/standards; \.github\/PULL_REQUEST_TEMPLATE\.md declares \[Summary, Fix, Verification\]/,
+    );
+    assert.equal(result.stderr, "");
+  });
+
+  it("exits 1 when source-control.yaml omits both pr_body_required_sections and standards_repository", (t) => {
+    const result = runInRepo(t, {
+      [TEMPLATE_PATH]: template(...SECTIONS),
+      [SOURCE_CONTROL_PATH]: "babysit_loop_merge: c3-autonomous\n",
+    });
+    assert.equal(result.status, 1);
+    assert.match(
+      result.stderr,
+      /no top-level pr_body_required_sections list or standards_repository found/,
+    );
   });
 
   it("exits 1 when a required file is missing", (t) => {
