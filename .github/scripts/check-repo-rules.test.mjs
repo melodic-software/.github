@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -49,6 +49,23 @@ function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
     report,
   ].join("\n");
 }
+
+describe("merge queue reuse in PR Require Checks", () => {
+  const gate = readFileSync(new URL("../workflows/pr-require-checks.yml", import.meta.url), "utf8");
+
+  it("refuses draft passes in the status step that consumes the earlier pass", () => {
+    const report = gate
+      .split("  ci-status:\n")[1]
+      .split(/\n +- /)
+      .find((step) => step.includes("/report-ci-status@"));
+    assert.match(report, /"earlier-pass-job": "detect-changes"/);
+    assert.match(report, /^ +draft: refuse$/m);
+  });
+
+  it("runs a fresh gate when the draft becomes ready", () => {
+    assert.match(gate, /^ +pull_request:\n +types: \[[^\]]*\bready_for_review\b/m);
+  });
+});
 
 describe("checkCiStatusNeeds", () => {
   it("passes when every non-advisory job is in ci-status.needs (flow list) and options-json aggregates needs", () => {
