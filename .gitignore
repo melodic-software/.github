@@ -16,3 +16,4 @@ lefthook-local.yml
 .lefthook-local/
 bin/
 obj/
+/.shared-files/
