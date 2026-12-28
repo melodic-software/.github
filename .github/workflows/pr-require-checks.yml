@@ -113,7 +113,7 @@ jobs:
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
-          allow-preinstalled: 'true'
+          allow-preinstalled: "true"
       - parallel:
           - name: Test the drift checker
             run: node --test .github/scripts/pr-section-drift.test.mjs
@@ -137,7 +137,7 @@ jobs:
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
-          allow-preinstalled: 'true'
+          allow-preinstalled: "true"
       - parallel:
           - name: Test the repo-rules checker
             run: node --test .github/scripts/check-repo-rules.test.mjs
