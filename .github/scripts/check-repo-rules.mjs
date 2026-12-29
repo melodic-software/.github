@@ -233,35 +233,19 @@ function checkSkipScopes(ciWorkflowText, scopeMap, optionsLine) {
   return errors;
 }
 
-function validateNeedsList(jobs, needsEntries) {
-  const errors = [];
-  const jobIds = new Set(jobs.map((job) => job.id));
-  const seenNeeds = new Set();
-
-  for (const entry of needsEntries) {
-    if (seenNeeds.has(entry.id)) {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry. Not a fix: removing both.`,
-      });
-      continue;
-    }
-    seenNeeds.add(entry.id);
-    if (!jobIds.has(entry.id) || entry.id === "ci-status") {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone. Not a fix: adding an empty job with that id.`,
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.id !== "ci-status" && !seenNeeds.has(job.id)) {
-      errors.push({
-        line: job.line,
-        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: leaving it unaggregated.`,
-      });
-    }
+function validateJobs(jobs, ciStatusJob, needsEntries) {
+  const errors = jobs
+    .filter((job) => job.id !== "ci" && job.id !== "ci-status")
+    .map((job) => ({
+      line: job.line,
+      message: `job "${job.id}" is outside ${CI_WORKFLOW}, so CI Status passes when it fails. Fix: move it there. Not a fix: adding it to ci-status.needs.`,
+    }));
+  if (needsEntries.map(({ id }) => id).join() !== "ci") {
+    errors.push({
+      line: needsEntries[0]?.line ?? ciStatusJob.line,
+      message:
+        'ci-status.needs must name the job "ci" and nothing else. Fix: set "needs: ci". Not a fix: removing needs, because CI Status then passes before the checks end.',
+    });
   }
   return errors;
 }
@@ -337,7 +321,7 @@ export function checkCiStatusNeeds(workflowText, ciWorkflowText = "") {
   const { errors: optionErrors, scopeMap } = validateReportOptions(parsedResult, reportLine);
 
   return [
-    ...validateNeedsList(jobs, needsEntries),
+    ...validateJobs(jobs, ciStatusJob, needsEntries),
     ...optionErrors,
     ...(scopeMap === null ? [] : checkSkipScopes(ciWorkflowText, scopeMap, reportLine)),
   ];
