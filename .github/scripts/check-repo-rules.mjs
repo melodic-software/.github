@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml";
+const CI_WORKFLOW = ".github/workflows/_ci.yml";
 const SOURCE_CONTROL_CONFIG = "docs/conventions/source-control.yaml";
 const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
 const EXTERNAL_MARKDOWN_LINK = /\[`[^`\n]+`\]\(https?:[^)\n]*\)/g;
@@ -15,7 +16,7 @@ const ISSUE_FORMS_DIR = ".github/ISSUE_TEMPLATE/";
 const ISSUE_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yml`;
 const MISNAMED_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yaml`;
 const GENERATED_BY_STANDARDS = /^# DO NOT EDIT: generated from melodic-software\/standards\b/;
-const NEEDS_JSON_EXPRESSION = /\$\{\{\s*toJSON\(needs\)\s*\}\}/g;
+const NEEDS_JSON_EXPRESSION = /\$\{\{\s*needs\.ci\.outputs\.jobs\s*\|\|\s*toJSON\(needs\)\s*\}\}/g;
 const NEEDS_JSON_SENTINEL = "__TOJSON_NEEDS__";
 
 function escapeRegExp(text) {
@@ -212,7 +213,10 @@ function parseReportOptions(optionsRaw) {
   }
 }
 
-function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
+function checkSkipScopes(ciWorkflowText, scopeMap, optionsLine) {
+  const lines = ciWorkflowText.split(/\r?\n/);
+  const jobsStartIndex = findJobsBlock(lines);
+  const jobs = jobsStartIndex === -1 ? [] : parseWorkflowJobs(lines, jobsStartIndex);
   const errors = [];
   for (const job of jobs) {
     const condition = scanActiveYamlLines(lines, job.startIndex + 1, job.endIndex).find(
@@ -221,7 +225,7 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
     const gate = condition?.trimmed.match(/'"([\w-]+)":"false"'/)?.[1];
     if (scopeMap[job.id] !== gate) {
       errors.push({
-        line: gate ? job.line : optionsLine,
+        ...(gate ? { file: CI_WORKFLOW, line: job.line } : { line: optionsLine }),
         message: `ci-status scope-map must map job "${job.id}" to the scope that its if: reads (${gate ?? "none"}), got ${scopeMap[job.id] ?? "none"}. Fix: make the scope-map entry name that scope, or remove the entry when it is none. Not a fix: removing the job's if: or its needs entry.`,
       });
     }
@@ -229,35 +233,19 @@ function checkSkipScopes(lines, jobs, scopeMap, optionsLine) {
   return errors;
 }
 
-function validateNeedsList(jobs, needsEntries) {
-  const errors = [];
-  const jobIds = new Set(jobs.map((job) => job.id));
-  const seenNeeds = new Set();
-
-  for (const entry of needsEntries) {
-    if (seenNeeds.has(entry.id)) {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs contains duplicate job "${entry.id}". Fix: keep one entry. Not a fix: removing both.`,
-      });
-      continue;
-    }
-    seenNeeds.add(entry.id);
-    if (!jobIds.has(entry.id) || entry.id === "ci-status") {
-      errors.push({
-        line: entry.line,
-        message: `ci-status.needs references unknown job "${entry.id}". Fix: correct the job id, or remove the entry when the job is gone. Not a fix: adding an empty job with that id.`,
-      });
-    }
-  }
-
-  for (const job of jobs) {
-    if (job.id !== "ci-status" && !seenNeeds.has(job.id)) {
-      errors.push({
-        line: job.line,
-        message: `job "${job.id}" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: leaving it unaggregated.`,
-      });
-    }
+function validateJobs(jobs, ciStatusJob, needsEntries) {
+  const errors = jobs
+    .filter((job) => job.id !== "ci" && job.id !== "ci-status")
+    .map((job) => ({
+      line: job.line,
+      message: `job "${job.id}" is outside ${CI_WORKFLOW}, so CI Status passes when it fails. Fix: move it there. Not a fix: adding it to ci-status.needs.`,
+    }));
+  if (needsEntries.map(({ id }) => id).join() !== "ci") {
+    errors.push({
+      line: needsEntries[0]?.line ?? ciStatusJob.line,
+      message:
+        'ci-status.needs must name the job "ci" and nothing else. Fix: set "needs: ci". Not a fix: removing needs, because CI Status then passes before the checks end.',
+    });
   }
   return errors;
 }
@@ -280,7 +268,7 @@ function validateReportOptions(parsedResult, reportLine) {
     errors.push({
       line: reportLine,
       message:
-        "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
+        "ci-status options-json must pass needs.ci.outputs.jobs || toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
     });
   }
   if (parsedOptions && Object.hasOwn(parsedOptions, "treat-skipped-as")) {
@@ -298,9 +286,13 @@ function validateReportOptions(parsedResult, reportLine) {
   return { errors, scopeMap };
 }
 
-export function checkCiStatusNeeds(workflowText) {
+function findJobsBlock(lines) {
+  return lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
+}
+
+export function checkCiStatusNeeds(workflowText, ciWorkflowText = "") {
   const lines = workflowText.split(/\r?\n/);
-  const jobsStartIndex = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
+  const jobsStartIndex = findJobsBlock(lines);
   if (jobsStartIndex === -1) {
     return [
       {
@@ -329,9 +321,9 @@ export function checkCiStatusNeeds(workflowText) {
   const { errors: optionErrors, scopeMap } = validateReportOptions(parsedResult, reportLine);
 
   return [
-    ...validateNeedsList(jobs, needsEntries),
+    ...validateJobs(jobs, ciStatusJob, needsEntries),
     ...optionErrors,
-    ...(scopeMap === null ? [] : checkSkipScopes(lines, jobs, scopeMap, reportLine)),
+    ...(scopeMap === null ? [] : checkSkipScopes(ciWorkflowText, scopeMap, reportLine)),
   ];
 }
 
@@ -583,10 +575,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
   try {
     const tracked = listTrackedFiles(repoRoot);
-    const requireChecksText = tracked.includes(REQUIRE_CHECKS_WORKFLOW)
-      ? await readFile(path.join(repoRoot, REQUIRE_CHECKS_WORKFLOW), "utf8")
-      : "";
-    const ciStatusErrors = checkCiStatusNeeds(requireChecksText);
+    const readTracked = (file) => (tracked.includes(file) ? readOptionalFile(repoRoot, file) : "");
+    const requireChecksText = await readTracked(REQUIRE_CHECKS_WORKFLOW);
+    const ciWorkflowText = await readTracked(CI_WORKFLOW);
+    const ciStatusErrors = checkCiStatusNeeds(requireChecksText, ciWorkflowText);
 
     const sourceControlText = await readOptionalFile(repoRoot, SOURCE_CONTROL_CONFIG);
     const envPrivateRepos = (process.env.PRIVATE_UNLINKED_REPOS ?? "")
@@ -604,7 +596,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const issueForms = tracked.filter((file) => file.startsWith(ISSUE_FORMS_DIR));
     const issueFormErrors = checkIssueFormSource(await readTextFiles(repoRoot, issueForms));
 
-    const unexecutedTests = checkTrackedTestsExecuted(tracked, requireChecksText);
+    const unexecutedTests = checkTrackedTestsExecuted(tracked, ciWorkflowText);
 
     const annotations = [
       ...ciStatusErrors.map((err) => ({
@@ -620,8 +612,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
           : `tracked file not covered by README.md "What's here" inventory: ${item}. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.`,
       })),
       ...unexecutedTests.map((testFile) => ({
-        file: REQUIRE_CHECKS_WORKFLOW,
-        message: `tracked test file is not executed in ${REQUIRE_CHECKS_WORKFLOW}: ${testFile}. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
+        file: CI_WORKFLOW,
+        message: `tracked test file is not executed in ${CI_WORKFLOW}: ${testFile}. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
       })),
     ];
     for (const { file, line, message } of annotations) {

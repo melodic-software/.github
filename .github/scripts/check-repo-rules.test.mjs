@@ -15,11 +15,11 @@ import {
   derivePrivateUnlinkedRepos,
 } from "./check-repo-rules.mjs";
 
-const NEEDS_STATUS = `"needs-status": ${"$"}{{ toJSON(needs) }}`;
+const NEEDS_STATUS = `"needs-status": ${"$"}{{ needs.ci.outputs.jobs || toJSON(needs) }}`;
 const NEEDS_STATUS_OPTION = `          options-json: '{${NEEDS_STATUS}}'`;
 
 function scopedWorkflow({ gate = "schemas", options }) {
-  return [
+  const ciWorkflow = [
     "jobs:",
     "  run-checks:",
     "    uses: ./checks.yml",
@@ -27,8 +27,13 @@ function scopedWorkflow({ gate = "schemas", options }) {
     "    needs: run-checks",
     `    if: ${"$"}{{ !cancelled() && !contains(needs.run-checks.outputs.results, '"${gate}":"false"') }}`,
     "    runs-on: ubuntu-latest",
+  ].join("\n");
+  const requireChecks = [
+    "jobs:",
+    "  ci:",
+    "    uses: $/.github/workflows/_ci.yml",
     "  ci-status:",
-    "    needs: [run-checks, validate-schemas]",
+    "    needs: ci",
     "    steps:",
     "      - with:",
     "          options-json: |",
@@ -36,6 +41,7 @@ function scopedWorkflow({ gate = "schemas", options }) {
     ...options.map((line) => `              ${line}`),
     "            }",
   ].join("\n");
+  return [requireChecks, ciWorkflow];
 }
 
 function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
@@ -68,66 +74,32 @@ describe("merge queue reuse in PR Require Checks", () => {
 });
 
 describe("checkCiStatusNeeds", () => {
-  it("passes when every non-advisory job is in ci-status.needs (flow list) and options-json aggregates needs", () => {
-    const workflow = [
-      "name: PR Require Checks",
-      "jobs:",
-      "  markdownlint:",
-      "    runs-on: ubuntu-latest",
-      "  shellcheck:",
-      "    runs-on: ubuntu-latest",
-      "    steps:",
-      "      - run: |",
-      "          not-a-job:",
-      "            echo hi",
-      "  check-pr-sections:",
-      "    runs-on: ubuntu-latest",
-      "  check-issue-forms:",
-      "    runs-on: ubuntu-latest",
-      "  ci-status:",
-      "    needs: [markdownlint, shellcheck, check-pr-sections, check-issue-forms]",
-      "    steps:",
-      "      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main",
-      "        with:",
-      NEEDS_STATUS_OPTION,
-    ].join("\n");
-    assert.deepEqual(checkCiStatusNeeds(workflow), []);
+  it("passes when ci-status waits for ci alone and options-json aggregates its jobs", () => {
+    for (const needs of [["    needs: ci"], ["    needs: [ci]"], ["    needs:", "      - ci"]]) {
+      assert.deepEqual(checkCiStatusNeeds(ciStatusWorkflow({ jobs: ["ci"], needs })), []);
+    }
   });
 
-  it("passes with block-sequence needs", () => {
-    const workflow = ciStatusWorkflow({
-      jobs: ["lint", "test"],
-      needs: ["    needs:", "      - lint", "      - test"],
-    });
-    assert.deepEqual(checkCiStatusNeeds(workflow), []);
-  });
-
-  it("fails when a non-advisory job is missing from ci-status.needs", () => {
-    const workflow = ciStatusWorkflow({
-      jobs: ["lint", "forgotten-lane"],
-      needs: ["    needs: [lint]"],
-    });
-    const errors = checkCiStatusNeeds(workflow);
-    assert.equal(errors.length, 1);
-    assert.equal(errors[0].line, 4);
-    assert.match(errors[0].message, /forgotten-lane/);
-  });
-
-  it("fails on duplicate or unknown job IDs in ci-status.needs", () => {
-    const workflow = ciStatusWorkflow({
-      jobs: ["lint"],
-      needs: ["    needs: [lint, lint, ghost-lane]"],
-    });
-    const errors = checkCiStatusNeeds(workflow);
+  it("fails when a job runs outside _ci.yml, even when ci-status waits for it", () => {
+    const errors = checkCiStatusNeeds(
+      ciStatusWorkflow({ jobs: ["ci", "lint"], needs: ["    needs: [ci, lint]"] }),
+    );
     assert.equal(errors.length, 2);
-    assert.ok(errors.some((e) => /duplicate.*lint/i.test(e.message)));
-    assert.ok(errors.some((e) => /unknown.*ghost-lane/i.test(e.message)));
+    assert.equal(errors[0].line, 4);
+    assert.match(errors[0].message, /"lint" is outside \.github\/workflows\/_ci\.yml/);
+    assert.match(errors[1].message, /must name the job "ci" and nothing else/);
+  });
+
+  it("fails when ci-status does not wait for ci", () => {
+    const errors = checkCiStatusNeeds(ciStatusWorkflow({ jobs: ["ci"], needs: ["    needs: []"] }));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /must name the job "ci"/);
   });
 
   it("fails when ci-status does not pass toJSON(needs) as needs-status or passes malformed JSON", () => {
     const workflow = ciStatusWorkflow({
-      jobs: ["lint"],
-      needs: ["    needs: [lint]"],
+      jobs: ["ci"],
+      needs: ["    needs: ci"],
       report: `          results: ${"$"}{{ join(needs.*.result, ' ') }}`,
     });
     const errors = checkCiStatusNeeds(workflow);
@@ -138,7 +110,7 @@ describe("checkCiStatusNeeds", () => {
     const malformed = scopedWorkflow({
       options: ["{not-valid-json"],
     });
-    const malformedErrors = checkCiStatusNeeds(malformed);
+    const malformedErrors = checkCiStatusNeeds(...malformed);
     assert.equal(malformedErrors.length, 1);
     assert.match(malformedErrors[0].message, /options-json is not valid JSON/i);
     assert.doesNotMatch(malformedErrors[0].message, /scope-map/);
@@ -146,7 +118,7 @@ describe("checkCiStatusNeeds", () => {
 
   it("passes when each scoped job maps to the scope that its condition reads", () => {
     const options = [`${NEEDS_STATUS},`, '"scope-map": {', '  "validate-schemas": "schemas"', "}"];
-    assert.deepEqual(checkCiStatusNeeds(scopedWorkflow({ options })), []);
+    assert.deepEqual(checkCiStatusNeeds(...scopedWorkflow({ options })), []);
   });
 
   it("fails when ci-status passes every skipped job", () => {
@@ -155,19 +127,20 @@ describe("checkCiStatusNeeds", () => {
       `${NEEDS_STATUS},`,
       '"scope-map": {"validate-schemas": "schemas"}',
     ];
-    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    const errors = checkCiStatusNeeds(...scopedWorkflow({ options }));
     assert.equal(errors.length, 1);
     assert.match(errors[0].message, /treat-skipped-as/);
   });
 
   it("fails when a scoped job is unmapped or mapped to another scope", () => {
-    const unmapped = checkCiStatusNeeds(scopedWorkflow({ options: [NEEDS_STATUS] }));
+    const unmapped = checkCiStatusNeeds(...scopedWorkflow({ options: [NEEDS_STATUS] }));
     assert.equal(unmapped.length, 1);
+    assert.equal(unmapped[0].file, ".github/workflows/_ci.yml");
     assert.equal(unmapped[0].line, 4);
     assert.match(unmapped[0].message, /validate-schemas.*\(schemas\), got none/);
 
     const options = [`${NEEDS_STATUS},`, '"scope-map": {"validate-schemas": "schemas"}'];
-    const mismatched = checkCiStatusNeeds(scopedWorkflow({ gate: "workflows", options }));
+    const mismatched = checkCiStatusNeeds(...scopedWorkflow({ gate: "workflows", options }));
     assert.equal(mismatched.length, 1);
     assert.match(mismatched[0].message, /\(workflows\), got schemas/);
   });
@@ -177,7 +150,7 @@ describe("checkCiStatusNeeds", () => {
       `${NEEDS_STATUS},`,
       '"scope-map": {"validate-schemas": "schemas", "run-checks": "schemas"}',
     ];
-    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    const errors = checkCiStatusNeeds(...scopedWorkflow({ options }));
     assert.equal(errors.length, 1);
     assert.match(errors[0].message, /run-checks.*\(none\), got schemas/);
   });
@@ -186,7 +159,7 @@ describe("checkCiStatusNeeds", () => {
     const workflow = [
       "jobs:",
       "  ci-status:",
-      "    needs: []",
+      "    needs: ci",
       "env:",
       `  options-json: '{${NEEDS_STATUS}}'`,
     ].join("\n");
@@ -194,7 +167,7 @@ describe("checkCiStatusNeeds", () => {
       {
         line: 2,
         message:
-          "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
+          "ci-status options-json must pass needs.ci.outputs.jobs || toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
       },
     ]);
   });
@@ -490,7 +463,7 @@ describe("command line", () => {
   const sourceControlText = "org_settings_repo: melodic-software/private-infra\n";
   const ciStatus = [
     "  ci-status:",
-    "    needs: []",
+    "    needs: ci",
     "    steps:",
     "      - with:",
     NEEDS_STATUS_OPTION,
@@ -537,12 +510,12 @@ describe("command line", () => {
       status: 1,
       stdout: "",
       stderr: [
-        `::error file=${workflowPath},line=2::job "lint" is not in ci-status.needs, so CI Status passes when it fails. Fix: add it there. Not a fix: leaving it unaggregated.`,
+        `::error file=${workflowPath},line=2::job "lint" is outside .github/workflows/_ci.yml, so CI Status passes when it fails. Fix: move it there. Not a fix: adding it to ci-status.needs.`,
         "::error file=.github/ISSUE_TEMPLATE/rogue.yml,line=1::issue form is not generated by melodic-software/standards, which owns every issue form. Fix: delete it here, add it to components/issue-body-contract and distribution/sync-manifest.yml there, and let the standards sync deliver it. Not a fix: copying the generated header into it.",
         '::error file=README.md,line=1::must not link to private repository "private-infra" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing org_settings_repo from docs/conventions/source-control.yaml.',
         '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.',
         "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.",
-        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
+        `::error file=.github/workflows/_ci.yml::tracked test file is not executed in .github/workflows/_ci.yml: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
         "",
       ].join("\n"),
     });
@@ -579,7 +552,7 @@ describe("command line", () => {
       [workflowPath]: [
         "jobs:",
         "  ci-status:",
-        "    needs: []",
+        "    needs: ci",
         "    steps:",
         "      - with:",
         "          options-json: |",
