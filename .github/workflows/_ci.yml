@@ -61,7 +61,7 @@ jobs:
   validate-schemas:
     name: Validate Schemas
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"schemas":"false"') }}
+    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"schemas":"false"') }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 15
     cache-mode: none
@@ -90,7 +90,7 @@ jobs:
   check-pr-sections:
     name: Check PR Sections
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"pr-sections":"false"') }}
+    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"pr-sections":"false"') }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 15
     cache-mode: none
@@ -114,7 +114,7 @@ jobs:
   check-repo-rules:
     name: Check Repo Rules
     needs: detect-changes
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.detect-changes.outputs.run-url == '' }}
+    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 15
     cache-mode: none
