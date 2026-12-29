@@ -15,11 +15,11 @@ import {
   derivePrivateUnlinkedRepos,
 } from "./check-repo-rules.mjs";
 
-const NEEDS_STATUS = `"needs-status": ${"$"}{{ toJSON(needs) }}`;
+const NEEDS_STATUS = `"needs-status": ${"$"}{{ needs.ci.outputs.jobs || toJSON(needs) }}`;
 const NEEDS_STATUS_OPTION = `          options-json: '{${NEEDS_STATUS}}'`;
 
 function scopedWorkflow({ gate = "schemas", options }) {
-  return [
+  const ciWorkflow = [
     "jobs:",
     "  run-checks:",
     "    uses: ./checks.yml",
@@ -27,8 +27,13 @@ function scopedWorkflow({ gate = "schemas", options }) {
     "    needs: run-checks",
     `    if: ${"$"}{{ !cancelled() && !contains(needs.run-checks.outputs.results, '"${gate}":"false"') }}`,
     "    runs-on: ubuntu-latest",
+  ].join("\n");
+  const requireChecks = [
+    "jobs:",
+    "  ci:",
+    "    uses: $/.github/workflows/_ci.yml",
     "  ci-status:",
-    "    needs: [run-checks, validate-schemas]",
+    "    needs: ci",
     "    steps:",
     "      - with:",
     "          options-json: |",
@@ -36,6 +41,7 @@ function scopedWorkflow({ gate = "schemas", options }) {
     ...options.map((line) => `              ${line}`),
     "            }",
   ].join("\n");
+  return [requireChecks, ciWorkflow];
 }
 
 function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
@@ -138,7 +144,7 @@ describe("checkCiStatusNeeds", () => {
     const malformed = scopedWorkflow({
       options: ["{not-valid-json"],
     });
-    const malformedErrors = checkCiStatusNeeds(malformed);
+    const malformedErrors = checkCiStatusNeeds(...malformed);
     assert.equal(malformedErrors.length, 1);
     assert.match(malformedErrors[0].message, /options-json is not valid JSON/i);
     assert.doesNotMatch(malformedErrors[0].message, /scope-map/);
@@ -146,7 +152,7 @@ describe("checkCiStatusNeeds", () => {
 
   it("passes when each scoped job maps to the scope that its condition reads", () => {
     const options = [`${NEEDS_STATUS},`, '"scope-map": {', '  "validate-schemas": "schemas"', "}"];
-    assert.deepEqual(checkCiStatusNeeds(scopedWorkflow({ options })), []);
+    assert.deepEqual(checkCiStatusNeeds(...scopedWorkflow({ options })), []);
   });
 
   it("fails when ci-status passes every skipped job", () => {
@@ -155,19 +161,20 @@ describe("checkCiStatusNeeds", () => {
       `${NEEDS_STATUS},`,
       '"scope-map": {"validate-schemas": "schemas"}',
     ];
-    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    const errors = checkCiStatusNeeds(...scopedWorkflow({ options }));
     assert.equal(errors.length, 1);
     assert.match(errors[0].message, /treat-skipped-as/);
   });
 
   it("fails when a scoped job is unmapped or mapped to another scope", () => {
-    const unmapped = checkCiStatusNeeds(scopedWorkflow({ options: [NEEDS_STATUS] }));
+    const unmapped = checkCiStatusNeeds(...scopedWorkflow({ options: [NEEDS_STATUS] }));
     assert.equal(unmapped.length, 1);
+    assert.equal(unmapped[0].file, ".github/workflows/_ci.yml");
     assert.equal(unmapped[0].line, 4);
     assert.match(unmapped[0].message, /validate-schemas.*\(schemas\), got none/);
 
     const options = [`${NEEDS_STATUS},`, '"scope-map": {"validate-schemas": "schemas"}'];
-    const mismatched = checkCiStatusNeeds(scopedWorkflow({ gate: "workflows", options }));
+    const mismatched = checkCiStatusNeeds(...scopedWorkflow({ gate: "workflows", options }));
     assert.equal(mismatched.length, 1);
     assert.match(mismatched[0].message, /\(workflows\), got schemas/);
   });
@@ -177,7 +184,7 @@ describe("checkCiStatusNeeds", () => {
       `${NEEDS_STATUS},`,
       '"scope-map": {"validate-schemas": "schemas", "run-checks": "schemas"}',
     ];
-    const errors = checkCiStatusNeeds(scopedWorkflow({ options }));
+    const errors = checkCiStatusNeeds(...scopedWorkflow({ options }));
     assert.equal(errors.length, 1);
     assert.match(errors[0].message, /run-checks.*\(none\), got schemas/);
   });
@@ -194,7 +201,7 @@ describe("checkCiStatusNeeds", () => {
       {
         line: 2,
         message:
-          "ci-status options-json must pass toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
+          "ci-status options-json must pass needs.ci.outputs.jobs || toJSON(needs) as needs-status. Fix: set it so. Not a fix: listing the results by hand.",
       },
     ]);
   });
@@ -542,7 +549,7 @@ describe("command line", () => {
         '::error file=README.md,line=1::must not link to private repository "private-infra" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing org_settings_repo from docs/conventions/source-control.yaml.',
         '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.',
         "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.",
-        `::error file=${workflowPath}::tracked test file is not executed in ${workflowPath}: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
+        `::error file=.github/workflows/_ci.yml::tracked test file is not executed in .github/workflows/_ci.yml: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
         "",
       ].join("\n"),
     });
