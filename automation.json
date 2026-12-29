@@ -74,5 +74,8 @@
       "enabled": true,
       "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
     }
+  },
+  "conventions": {
+    "standardsRepository": "melodic-software/standards"
   }
 }
