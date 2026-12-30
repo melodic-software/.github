@@ -24,8 +24,7 @@
     },
     "merge-risk": {
       "semanticClassifier": {
-        "enabled": true,
-        "mode": "advisory"
+        "enabled": true
       }
     },
     "spec-verify": {
