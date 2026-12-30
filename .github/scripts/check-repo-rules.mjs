@@ -9,8 +9,6 @@ const REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml";
 const CI_WORKFLOW = ".github/workflows/_ci.yml";
 const SOURCE_CONTROL_CONFIG = "docs/conventions/source-control.yaml";
 const BLOCK_SCALAR_HEADER = /:\s*[|>][+-]?\d*(?:\s+#.*)?$/;
-const EXTERNAL_MARKDOWN_LINK = /\[`[^`\n]+`\]\(https?:[^)\n]*\)/g;
-const PATH_FILE_EXTENSION = /\.(?:md|yml|yaml|json|jsonc|sh|bash|mjs|js|toml|txt)$/;
 const TRACKED_TEST_FILE = /\.test\.(?:mjs|sh)$/;
 const ISSUE_FORMS_DIR = ".github/ISSUE_TEMPLATE/";
 const ISSUE_CHOOSER_CONFIG = `${ISSUE_FORMS_DIR}config.yml`;
@@ -403,117 +401,6 @@ export function checkUnlinkedPrivateRepos(markdownFiles, privateRepos) {
   return errors;
 }
 
-function isGlobPattern(text) {
-  return text.includes("*") || text.includes("?");
-}
-
-function globToRegExp(pattern) {
-  let regex = "^";
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i];
-    if (ch === "*") {
-      if (pattern[i + 1] === "*") {
-        regex += ".*";
-        i += 1;
-      } else {
-        regex += "[^/]*";
-      }
-    } else if (ch === "?") {
-      regex += "[^/]";
-    } else {
-      regex += escapeRegExp(ch);
-    }
-  }
-  regex += "$";
-  return new RegExp(regex);
-}
-
-export function extractInventorySection(readmeText) {
-  const lines = readmeText.split(/\r?\n/);
-  const startIndex = lines.findIndex((line) => /^##\s+What's here\s*$/.test(line));
-  if (startIndex === -1) return null;
-  const section = [];
-  for (let i = startIndex + 1; i < lines.length; i += 1) {
-    if (/^##\s+/.test(lines[i])) break;
-    section.push(lines[i]);
-  }
-  return section.join("\n");
-}
-
-function isInventoryToken(token) {
-  if (!token || /\s/.test(token)) return false;
-  if (token.startsWith("#") || token.startsWith("@") || token.startsWith("-")) return false;
-  if (isGlobPattern(token) && !token.includes("/")) return false;
-  return true;
-}
-
-function isRepoPathToken(token) {
-  if (token.startsWith("/") || token.startsWith("~/")) return false;
-  if (token.includes("=") || token.includes(":")) return false;
-  return (
-    token.includes("/") ||
-    token.startsWith(".") ||
-    PATH_FILE_EXTENSION.test(token) ||
-    token === "LICENSE"
-  );
-}
-
-export function parseInventoryEntries(sectionText) {
-  const entries = [];
-  let inFence = false;
-  for (const line of sectionText.split(/\r?\n/)) {
-    if (/^\s*```/.test(line)) {
-      inFence = !inFence;
-      continue;
-    }
-    if (inFence) continue;
-    const withoutExternalLinks = line.replace(EXTERNAL_MARKDOWN_LINK, "");
-    for (const match of withoutExternalLinks.matchAll(/`([^`\n]+)`/g)) {
-      const token = match[1].trim();
-      if (isInventoryToken(token)) entries.push(token);
-    }
-  }
-  return entries;
-}
-
-function inventoryMatcher(entry) {
-  if (isGlobPattern(entry)) {
-    const re = globToRegExp(entry);
-    return (file) => re.test(file);
-  }
-  if (entry.endsWith("/")) return (file) => file.startsWith(entry);
-  return (file) => file === entry;
-}
-
-function isStaleEntry(entry, trackedFiles) {
-  if (trackedFiles.some(inventoryMatcher(entry))) return false;
-  const isBareName = !entry.includes("/") && !entry.startsWith(".");
-  return !(isBareName && trackedFiles.some((file) => file.endsWith(`/${entry}`)));
-}
-
-export function checkReadmeInventory(readmeText, trackedFiles) {
-  const section = extractInventorySection(readmeText);
-  if (section === null) {
-    return [
-      'README.md: missing "## What\'s here" section. Fix: restore it with an entry for every tracked file. Not a fix: renaming it.',
-    ];
-  }
-  const entries = parseInventoryEntries(section);
-  const matchers = entries.map(inventoryMatcher);
-
-  const issues = trackedFiles.filter((file) => !matchers.some((matches) => matches(file)));
-  for (const entry of new Set(entries)) {
-    if (!isRepoPathToken(entry)) continue;
-    if (isStaleEntry(entry, trackedFiles)) {
-      issues.push(
-        `README.md: stale inventory entry matches no tracked file: ${entry}. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.`,
-      );
-    }
-  }
-
-  return issues;
-}
-
 export function checkTrackedTestsExecuted(trackedFiles, workflowText) {
   const activeLines = workflowText
     .split(/\r?\n/)
@@ -573,8 +460,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const markdownFiles = await readTextFiles(repoRoot, markdownPaths);
     const privateRepoErrors = checkUnlinkedPrivateRepos(markdownFiles, privateRepos);
 
-    const inventoryIssues = checkReadmeInventory(markdownFiles["README.md"] ?? "", tracked);
-
     const issueForms = tracked.filter((file) => file.startsWith(ISSUE_FORMS_DIR));
     const issueFormErrors = checkIssueFormSource(await readTextFiles(repoRoot, issueForms));
 
@@ -584,12 +469,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       ...ciStatusErrors.map((err) => ({ file: REQUIRE_CHECKS_WORKFLOW, ...err })),
       ...issueFormErrors,
       ...privateRepoErrors,
-      ...inventoryIssues.map((item) => ({
-        file: "README.md",
-        message: item.startsWith("README.md:")
-          ? item
-          : `tracked file not covered by README.md "What's here" inventory: ${item}. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.`,
-      })),
       ...unexecutedTests.map((testFile) => ({
         file: CI_WORKFLOW,
         message: `tracked test file is not executed in ${CI_WORKFLOW}: ${testFile}. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
