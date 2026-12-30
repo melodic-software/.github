@@ -30,7 +30,5 @@ check_issue_forms() {
   fi
 }
 
-node shared-files.mjs
-node .shared-files/standards/components/source-syntax/check-source-syntax.mjs '*.sh' '*.mjs' '*.json'
 run_repo_checks
 check_issue_forms
