@@ -1,5 +1,2 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/source-control/schemas/source-control.schema.json
-babysit_loop_merge: c3-autonomous
 standards_repository: melodic-software/standards
 org_settings_repo: melodic-software/github-iac
-review_lane_producer_repo: melodic-software/ci-workflows

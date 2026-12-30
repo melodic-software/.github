@@ -13,9 +13,6 @@ with.
 - [ci-workflows](https://github.com/melodic-software/ci-workflows):
   configurable composite actions and reusable GitHub Actions workflows,
   aggregated by consumers into a single status gate.
-- Reusable, repo-agnostic agent tooling, covering skills, agents, hooks, and MCP
-  servers, published in
-  [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins).
 
 ## How we work
 
