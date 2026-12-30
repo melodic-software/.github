@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import {
   checkCiStatusNeeds,
   checkIssueFormSource,
-  checkReadmeInventory,
   checkTrackedTestsExecuted,
   checkUnlinkedPrivateRepos,
   derivePrivateUnlinkedRepos,
@@ -295,125 +294,6 @@ describe("checkUnlinkedPrivateRepos", () => {
   });
 });
 
-describe("checkReadmeInventory", () => {
-  const sampleReadme = [
-    "# .github",
-    "",
-    "## What's here",
-    "",
-    "- `README.md`, `LICENSE`, `CODE_OF_CONDUCT.md`",
-    "- `.github/workflows/` and `.github/scripts/`",
-    "- `docs/conventions/ecosystems/*.yaml`",
-    "",
-    "## Other",
-    "",
-    "- `ignored-outside-section.md`",
-  ].join("\n");
-
-  const sampleTracked = [
-    "README.md",
-    "LICENSE",
-    "CODE_OF_CONDUCT.md",
-    ".github/workflows/pr-require-checks.yml",
-    ".github/scripts/check-repo-rules.mjs",
-    "docs/conventions/ecosystems/bash.yaml",
-  ];
-
-  it("passes when every tracked file is covered directly, by directory, or by glob", () => {
-    assert.deepEqual(checkReadmeInventory(sampleReadme, sampleTracked), []);
-  });
-
-  it("fails when a tracked file is not covered in What's here", () => {
-    const tracked = [...sampleTracked, "NEW_FILE.md", "ignored-outside-section.md"];
-    assert.deepEqual(checkReadmeInventory(sampleReadme, tracked), [
-      "NEW_FILE.md",
-      "ignored-outside-section.md",
-    ]);
-  });
-
-  it("ignores bare root wildcards and prose tokens in What's here", () => {
-    const readmeWithProseGlobs = [
-      "## What's here",
-      "",
-      "- `README.md`, denies `.env*`, allows optional `*.local.*` overlays, tracks `@main`",
-      "- `docs/conventions/ecosystems/*.yaml`",
-    ].join("\n");
-    assert.deepEqual(
-      checkReadmeInventory(readmeWithProseGlobs, [
-        "README.md",
-        "docs/conventions/ecosystems/bash.yaml",
-        ".env.example",
-        "foo.local.yaml",
-      ]),
-      [".env.example", "foo.local.yaml"],
-    );
-  });
-
-  it("ignores non-path code tokens and external links", () => {
-    const readmeWithNonPathTokens = [
-      "## What's here",
-      "",
-      "- `README.md`, `LICENSE`, `.github/workflows/`, `.github/ISSUE_TEMPLATE/`",
-      "- `pr-require-checks.yml`, `config.yml`, `CI Status`, `check-contract`, `check-repo-rules`",
-      "- `standards`, `ci-workflows`, `org-infra`, `MD041`, `Closes #`",
-      "- `tracker`, `suppressions`, `remotes:`, `lefthook install`, `install`, `MELODIC_HYGIENE_SYSTEM=1`",
-      "- `/usr/local/bin`, `~/.local/bin`, `ci-status`, `check-pr-sections`, `check-issue-forms`",
-      "- [`components/comment-policy/`](https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md)",
-    ].join("\n");
-    const tracked = [
-      "README.md",
-      "LICENSE",
-      ".github/workflows/pr-require-checks.yml",
-      ".github/ISSUE_TEMPLATE/config.yml",
-    ];
-    assert.deepEqual(checkReadmeInventory(readmeWithNonPathTokens, tracked), []);
-  });
-
-  it("fails on stale exact paths, dotfiles, directory prefixes, and globs", () => {
-    const staleReadme = [
-      "## What's here",
-      "",
-      "- `README.md`, `LICENSE`, `.shellcheckrc`, `.claude/ai-slop.json`, `DELETED.md`",
-      "- `old-dir/`, `docs/old/*.yaml`",
-    ].join("\n");
-    const errors = checkReadmeInventory(staleReadme, ["README.md"]);
-    assert.equal(errors.length, 6);
-    for (const stale of [
-      "LICENSE",
-      ".shellcheckrc",
-      ".claude/ai-slop.json",
-      "DELETED.md",
-      "old-dir/",
-      "docs/old/*.yaml",
-    ]) {
-      assert.ok(
-        errors.some((msg) => msg.includes(stale)),
-        `expected stale error for ${stale}, got ${JSON.stringify(errors)}`,
-      );
-    }
-  });
-
-  it("accepts a bare filename as not stale without letting it cover a nested file", () => {
-    const readme = ["## What's here", "", "- `README.md`, `config.yml`"].join("\n");
-    assert.deepEqual(checkReadmeInventory(readme, ["README.md", ".github/config.yml"]), [
-      ".github/config.yml",
-    ]);
-  });
-
-  it("reports a repeated stale entry once", () => {
-    const readme = ["## What's here", "", "- `README.md`, `gone.md`, `gone.md`"].join("\n");
-    assert.deepEqual(checkReadmeInventory(readme, ["README.md"]), [
-      "README.md: stale inventory entry matches no tracked file: gone.md. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.",
-    ]);
-  });
-
-  it("fails when README.md lacks the What's here heading", () => {
-    const result = checkReadmeInventory("# .github\n\nNo inventory.\n", ["README.md"]);
-    assert.equal(result.length, 1);
-    assert.match(result[0], /missing "## What's here"/);
-  });
-});
-
 describe("checkTrackedTestsExecuted", () => {
   it("passes when every tracked *.test.mjs and *.test.sh is referenced in the workflow", () => {
     const tracked = [
@@ -498,11 +378,7 @@ describe("command line", () => {
     const result = runInRepo(t, {
       [workflowPath]: ["jobs:", "  lint:", "    runs-on: ubuntu-latest", ...ciStatus].join("\n"),
       [sourceControlPath]: sourceControlText,
-      "README.md": [
-        "https://github.com/melodic-software/private-infra",
-        "## What's here",
-        "- `README.md`, `.github/`, `docs/conventions/source-control.yaml`, `gone.md`",
-      ].join("\n"),
+      "README.md": "https://github.com/melodic-software/private-infra\n",
       ".github/ISSUE_TEMPLATE/rogue.yml": "name: Rogue\n",
       "extra.test.mjs": "",
     });
@@ -513,21 +389,10 @@ describe("command line", () => {
         `::error file=${workflowPath},line=2::job "lint" is outside .github/workflows/_ci.yml, so CI Status passes when it fails. Fix: move it there. Not a fix: adding it to ci-status.needs.`,
         "::error file=.github/ISSUE_TEMPLATE/rogue.yml,line=1::issue form is not generated by melodic-software/standards, which owns every issue form. Fix: delete it here, add it to components/issue-body-contract and distribution/sync-manifest.yml there, and let the standards sync deliver it. Not a fix: copying the generated header into it.",
         '::error file=README.md,line=1::must not link to private repository "private-infra" (404s for readers outside the org). Fix: name it without a link. Not a fix: moving the link into a code block, or removing org_settings_repo from docs/conventions/source-control.yaml.',
-        '::error file=README.md::tracked file not covered by README.md "What\'s here" inventory: extra.test.mjs. Fix: name it there and say what it is for. Not a fix: a glob that covers unrelated files.',
-        "::error file=README.md::README.md: stale inventory entry matches no tracked file: gone.md. Fix: if the file was renamed or deleted by mistake, restore it; otherwise correct or remove the entry. Not a fix: adding an empty file at that path.",
         `::error file=.github/workflows/_ci.yml::tracked test file is not executed in .github/workflows/_ci.yml: extra.test.mjs. Fix: run it in a step there. Not a fix: renaming or deleting the test.`,
         "",
       ].join("\n"),
     });
-  });
-
-  it("reports a repository without README.md as one without the inventory", (t) => {
-    const { status, stderr } = runInRepo(t, {
-      [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
-      [sourceControlPath]: sourceControlText,
-    });
-    assert.equal(status, 1);
-    assert.match(stderr, /^::error file=README\.md::.*missing "## What's here" section\. Fix: /);
   });
 
   it("says how to fix a tracked file that is gone from the working tree", (t) => {
@@ -536,10 +401,7 @@ describe("command line", () => {
       {
         [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
         [sourceControlPath]: sourceControlText,
-        "README.md": [
-          "## What's here",
-          "- `README.md`, `.github/`, `docs/conventions/source-control.yaml`",
-        ].join("\n"),
+        "README.md": "# .github\n",
       },
       (root) => rmSync(path.join(root, "README.md")),
     );
@@ -561,10 +423,7 @@ describe("command line", () => {
         "            }",
       ].join("\n"),
       [sourceControlPath]: sourceControlText,
-      "README.md": [
-        "## What's here",
-        "- `README.md`, `.github/`, `docs/conventions/source-control.yaml`",
-      ].join("\n"),
+      "README.md": "# .github\n",
     });
     assert.equal(result.status, 1);
     const lines = result.stderr.trim().split("\n");
@@ -579,10 +438,7 @@ describe("command line", () => {
     const result = runInRepo(t, {
       [workflowPath]: ["jobs:", ...ciStatus].join("\n"),
       [sourceControlPath]: sourceControlText,
-      "README.md": [
-        "## What's here",
-        "- `README.md`, `.github/`, `docs/conventions/source-control.yaml`",
-      ].join("\n"),
+      "README.md": "# .github\n",
     });
     assert.deepEqual(result, {
       status: 0,

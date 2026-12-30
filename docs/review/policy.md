@@ -10,7 +10,6 @@ Repository-specific review policy for `melodic-software/.github` (public organiz
 ## Architecture
 
 - **Governance ownership split:** Keep org-wide community-health fallbacks and `profile/README.md` here; keep synced templates, git configs, and policy components sourced from [`melodic-software/standards`](https://github.com/melodic-software/standards) without local drift; keep API-expressible repository settings, rulesets, and labels in the organization's private GitHub IaC repository.
-- **Template and convention integrity:** Keep `.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`, and `docs/conventions/` valid against schema, markdownlint, and policy-ratchet checks.
 
 ## Decisions
 
