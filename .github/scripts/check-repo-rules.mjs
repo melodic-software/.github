@@ -90,12 +90,7 @@ function parseWorkflowJobs(lines, jobsStartIndex) {
     const jobMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
     if (!jobMatch) continue;
     if (jobs.length > 0) jobs.at(-1).endIndex = index;
-    jobs.push({
-      id: jobMatch[1],
-      line: index + 1,
-      startIndex: index,
-      endIndex: lines.length,
-    });
+    jobs.push({ id: jobMatch[1], line: index + 1, startIndex: index, endIndex: lines.length });
   }
   return jobs;
 }
@@ -155,10 +150,7 @@ function parseNeedsProperty(lines, index, endIndex, propIndent) {
   const rest = stripYamlInlineComment(trimmed.replace(/^needs:\s*/, ""));
   if (rest.startsWith("[")) return parseFlowNeeds(lines, index, endIndex, rest);
   if (rest) {
-    return {
-      entries: [{ id: unquoteYamlScalar(rest), line: index + 1 }],
-      nextIndex: index,
-    };
+    return { entries: [{ id: unquoteYamlScalar(rest), line: index + 1 }], nextIndex: index };
   }
   return parseBlockNeeds(lines, index, endIndex, propIndent);
 }
@@ -206,10 +198,7 @@ function parseReportOptions(optionsRaw) {
     return { status: "ok", value: parsed };
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : String(error);
-    return {
-      status: "invalid",
-      error: rawMessage.replace(/\s+/g, " ").trim(),
-    };
+    return { status: "invalid", error: rawMessage.replace(/\s+/g, " ").trim() };
   }
 }
 
@@ -386,11 +375,7 @@ function issueTemplateProblem(file, text) {
 
 export function checkIssueFormSource(files) {
   return Object.entries(files)
-    .map(([file, text]) => ({
-      file,
-      line: 1,
-      message: issueTemplateProblem(file, text),
-    }))
+    .map(([file, text]) => ({ file, line: 1, message: issueTemplateProblem(file, text) }))
     .filter(({ message }) => message !== null);
 }
 
@@ -547,10 +532,7 @@ export function checkTrackedTestsExecuted(trackedFiles, workflowText) {
 }
 
 function listTrackedFiles(repoRoot) {
-  const out = execFileSync("git", ["ls-files", "-z"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  });
+  const out = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" });
   return out.split("\0").filter(Boolean);
 }
 
@@ -599,10 +581,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const unexecutedTests = checkTrackedTestsExecuted(tracked, ciWorkflowText);
 
     const annotations = [
-      ...ciStatusErrors.map((err) => ({
-        file: REQUIRE_CHECKS_WORKFLOW,
-        ...err,
-      })),
+      ...ciStatusErrors.map((err) => ({ file: REQUIRE_CHECKS_WORKFLOW, ...err })),
       ...issueFormErrors,
       ...privateRepoErrors,
       ...inventoryIssues.map((item) => ({

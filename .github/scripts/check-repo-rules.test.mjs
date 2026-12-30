@@ -111,9 +111,7 @@ describe("checkCiStatusNeeds", () => {
     assert.equal(errors[0].line, 4);
     assert.match(errors[0].message, /toJSON\(needs\)/);
 
-    const malformed = scopedWorkflow({
-      options: ["{not-valid-json"],
-    });
+    const malformed = scopedWorkflow({ options: ["{not-valid-json"] });
     const malformedErrors = checkCiStatusNeeds(...malformed);
     assert.equal(malformedErrors.length, 1);
     assert.match(malformedErrors[0].message, /options-json is not valid JSON/i);
@@ -215,9 +213,7 @@ describe("checkIssueFormSource", () => {
 
   it("says to rename config.yaml, whatever it contains, instead of treating it as a form", () => {
     for (const text of ["blank_issues_enabled: false\n", generated]) {
-      const errors = checkIssueFormSource({
-        ".github/ISSUE_TEMPLATE/config.yaml": text,
-      });
+      const errors = checkIssueFormSource({ ".github/ISSUE_TEMPLATE/config.yaml": text });
       assert.equal(errors.length, 1);
       assert.equal(errors[0].file, ".github/ISSUE_TEMPLATE/config.yaml");
       assert.match(errors[0].message, /Fix: rename this file to config\.yml.*Not a fix: /);
