@@ -1,2 +1,8 @@
 # bash-format (shfmt) cleanup
 05412a933c8d012c3f8dbb889a67d44237e2d2e3
+
+# YAML format (#457)
+d1c03d9397db3df0a7073e34ece64576d89d7649
+
+# Code layout (#468)
+d529f9d03248cebfa3130bb0992e037493444f15
