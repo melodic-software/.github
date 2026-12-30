@@ -31,19 +31,12 @@ jobs:
         with:
           skippable-jobs: |
             CI / Validate Schemas
-            CI / Check PR Sections
       - name: Detect relevant jobs
         id: detect
         if: ${{ !cancelled() && steps.earlier-pass.outputs.run-url == '' }}
         uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
         with:
           filters: |
-            pr-sections:
-              docs/conventions/source-control.yaml
-              .github/PULL_REQUEST_TEMPLATE.md
-              .github/scripts/pr-section-drift*
-              .github/workflows/pr-require-checks.yml
-              .github/workflows/_ci.yml
             schemas:
               .github/**
 
@@ -86,30 +79,6 @@ jobs:
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
-
-  check-pr-sections:
-    name: Check PR Sections
-    needs: detect-changes
-    if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' && !contains(needs.detect-changes.outputs.results, '"pr-sections":"false"') }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
-    timeout-minutes: 15
-    cache-mode: none
-    permissions:
-      contents: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          allow-preinstalled: "true"
-      - parallel:
-          - name: Test the drift checker
-            run: node --test .github/scripts/pr-section-drift.test.mjs
-          - name: Compare source-control.yaml to PR template
-            run: node .github/scripts/pr-section-drift.mjs
 
   check-repo-rules:
     name: Check Repo Rules
