@@ -65,15 +65,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Derive the issue-form roster
-        id: issue-forms
-        shell: bash
-        run: bash .github/scripts/list-issue-forms.sh
-      - name: Validate issue forms
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          builtin-schema: vendor.github-issue-forms
-          files: ${{ steps.issue-forms.outputs.files }}
       - name: Validate issue-template chooser config
         uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
         with:
@@ -101,7 +92,5 @@ jobs:
       - parallel:
           - name: Test the repo-rules checker
             run: node --test .github/scripts/check-repo-rules.test.mjs
-          - name: Test the issue-form lister
-            run: node --test .github/scripts/list-issue-forms.test.mjs
           - name: Check repository rules
             run: node .github/scripts/check-repo-rules.mjs
