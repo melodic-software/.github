@@ -13,21 +13,13 @@ run_repo_checks() {
   node "$CHECKS_DIR/check-repo-rules.mjs"
 }
 
-check_issue_forms() {
-  local listing
-  local -a forms
-  if ! listing="$(env -u GITHUB_OUTPUT bash "$CHECKS_DIR/list-issue-forms.sh")"; then
-    printf '%s\n' "$listing" >&2
-    return 1
-  fi
+check_issue_chooser() {
   if command -v check-jsonschema >/dev/null 2>&1; then
-    read -ra forms <<<"$listing"
-    check-jsonschema --builtin-schema vendor.github-issue-forms "${forms[@]}"
     check-jsonschema --builtin-schema vendor.github-issue-config "$ISSUE_CHOOSER_CONFIG"
   else
-    echo "SKIP: check-jsonschema unavailable; issue-form schema validation skipped (CI runs it)" >&2
+    echo "SKIP: check-jsonschema unavailable; the check of $ISSUE_CHOOSER_CONFIG skipped (CI runs it)" >&2
   fi
 }
 
 run_repo_checks
-check_issue_forms
+check_issue_chooser
