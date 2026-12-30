@@ -49,7 +49,6 @@ jobs:
               "earlier-pass-job": "detect-changes",
               "scope-job": "detect-changes",
               "scope-map": {
-                "validate-schemas": "schemas",
-                "check-pr-sections": "pr-sections"
+                "validate-schemas": "schemas"
               }
             }

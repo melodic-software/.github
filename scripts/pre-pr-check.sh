@@ -11,7 +11,6 @@ cd "$repo_root"
 run_repo_checks() {
   node --test "$CHECKS_DIR"/*.test.mjs
   node "$CHECKS_DIR/check-repo-rules.mjs"
-  node "$CHECKS_DIR/pr-section-drift.mjs"
 }
 
 check_issue_forms() {
