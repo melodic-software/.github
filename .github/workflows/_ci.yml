@@ -42,6 +42,9 @@ jobs:
 
   run-checks:
     name: Run Checks
+    strategy:
+      matrix:
+        group: [""]
     needs: detect-changes
     if: ${{ !cancelled() && needs.detect-changes.outputs.run-url == '' }}
     permissions:
