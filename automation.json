@@ -13,9 +13,6 @@
     "runChecks": {
       "commentLintMaxFindings": 0,
       "markdownExtraGlobs": ".github/**/*.md"
-    },
-    "codeql": {
-      "languages": ["actions", "javascript-typescript"]
     }
   },
   "stages": {
