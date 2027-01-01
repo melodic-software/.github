@@ -84,6 +84,6 @@ jobs:
           allow-preinstalled: "true"
       - parallel:
           - name: Test the repo-rules checker
-            run: node --test .github/scripts/check-repo-rules.test.mjs
+            run: node --test scripts/check-repo-rules.test.mjs
           - name: Check repository rules
-            run: node .github/scripts/check-repo-rules.mjs
+            run: node scripts/check-repo-rules.mjs

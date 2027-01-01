@@ -1,1 +1,1 @@
-test-cmd: "node --test .github/scripts/*.test.mjs"
+test-cmd: "node --test scripts/*.test.mjs"

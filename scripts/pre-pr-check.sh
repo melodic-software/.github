@@ -2,7 +2,7 @@
 set -euo pipefail
 shopt -s inherit_errexit
 
-readonly CHECKS_DIR='.github/scripts'
+readonly CHECKS_DIR='scripts'
 readonly ISSUE_CHOOSER_CONFIG='.github/ISSUE_TEMPLATE/config.yml'
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

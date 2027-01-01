@@ -56,7 +56,10 @@ function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
 }
 
 describe("drafts in PR Require Checks", () => {
-  const gate = readFileSync(new URL("../workflows/pr-require-checks.yml", import.meta.url), "utf8");
+  const gate = readFileSync(
+    new URL("../.github/workflows/pr-require-checks.yml", import.meta.url),
+    "utf8",
+  );
 
   it("runs no checks for a draft, unless somebody repeats the run", () => {
     const ci = gate.split("  ci:\n")[1].split("  ci-status:\n")[0];
@@ -294,41 +297,41 @@ describe("checkTrackedTestsExecuted", () => {
   it("passes when every tracked *.test.mjs and *.test.sh is referenced in the workflow", () => {
     const tracked = [
       "README.md",
-      ".github/scripts/check-repo-rules.test.mjs",
-      ".github/scripts/extra.test.mjs",
-      ".github/scripts/helper.test.sh",
+      "scripts/check-repo-rules.test.mjs",
+      "scripts/extra.test.mjs",
+      "scripts/helper.test.sh",
     ];
     const workflow = [
       "jobs:",
       "  shellcheck:",
       "    steps:",
-      "      - run: bash .github/scripts/helper.test.sh",
+      "      - run: bash scripts/helper.test.sh",
       "  check-repo-rules:",
       "    steps:",
-      "      - run: node --test .github/scripts/check-repo-rules.test.mjs .github/scripts/extra.test.mjs",
+      "      - run: node --test scripts/check-repo-rules.test.mjs scripts/extra.test.mjs",
     ].join("\n");
     assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), []);
   });
 
   it("fails when a tracked test file is missing or only commented out", () => {
     const tracked = [
-      ".github/scripts/check-repo-rules.test.mjs",
-      ".github/scripts/helper.test.sh",
-      ".github/scripts/extra.test.mjs",
-      ".github/scripts/foo.test.mjs",
+      "scripts/check-repo-rules.test.mjs",
+      "scripts/helper.test.sh",
+      "scripts/extra.test.mjs",
+      "scripts/foo.test.mjs",
     ];
     const workflow = [
       "jobs:",
       "  test:",
       "    steps:",
-      "      - run: node --test .github/scripts/check-repo-rules.test.mjs",
-      "      # - run: bash .github/scripts/helper.test.sh",
-      "      - run: node --test .github/scripts/not-foo.test.mjs",
+      "      - run: node --test scripts/check-repo-rules.test.mjs",
+      "      # - run: bash scripts/helper.test.sh",
+      "      - run: node --test scripts/not-foo.test.mjs",
     ].join("\n");
     assert.deepEqual(checkTrackedTestsExecuted(tracked, workflow), [
-      ".github/scripts/helper.test.sh",
-      ".github/scripts/extra.test.mjs",
-      ".github/scripts/foo.test.mjs",
+      "scripts/helper.test.sh",
+      "scripts/extra.test.mjs",
+      "scripts/foo.test.mjs",
     ]);
   });
 });
@@ -348,7 +351,7 @@ describe("command line", () => {
   function runInRepo(t, files, afterStaging = () => {}) {
     const root = mkdtempSync(path.join(tmpdir(), "check-repo-rules-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
-    const script = path.join(root, ".github/scripts/check-repo-rules.mjs");
+    const script = path.join(root, "scripts/check-repo-rules.mjs");
     cpSync(fileURLToPath(new URL("./check-repo-rules.mjs", import.meta.url)), script);
     for (const [file, text] of Object.entries(files)) {
       const target = path.join(root, file);
