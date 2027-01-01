@@ -442,7 +442,7 @@ async function readOptionalFile(repoRoot, relativePath) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+  const repoRoot = fileURLToPath(new URL("..", import.meta.url));
   try {
     const tracked = listTrackedFiles(repoRoot);
     const readTracked = (file) => (tracked.includes(file) ? readOptionalFile(repoRoot, file) : "");
