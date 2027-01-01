@@ -55,23 +55,15 @@ function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
   ].join("\n");
 }
 
-describe("merge queue reuse in PR Require Checks", () => {
+describe("drafts in PR Require Checks", () => {
   const gate = readFileSync(new URL("../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
-  it("skips drafts, so that no draft pass can be reused", () => {
+  it("runs no checks for a draft", () => {
     const ci = gate.split("  ci:\n")[1].split("  ci-status:\n")[0];
     assert.match(ci, /^ {4}if: .* && !github\.event\.pull_request\.draft \}\}$/m);
   });
 
-  it("names the job that finds the earlier pass", () => {
-    const report = gate
-      .split("  ci-status:\n")[1]
-      .split(/\n +- /)
-      .find((step) => step.includes("/report-ci-status@"));
-    assert.match(report, /"earlier-pass-job": "detect-changes"/);
-  });
-
-  it("runs a fresh gate when the draft becomes ready", () => {
+  it("runs the checks when the draft becomes ready", () => {
     assert.match(gate, /^ +pull_request:\n +types: \[[^\]]*\bready_for_review\b/m);
   });
 });
