@@ -58,9 +58,12 @@ function ciStatusWorkflow({ jobs, needs, report = NEEDS_STATUS_OPTION }) {
 describe("drafts in PR Require Checks", () => {
   const gate = readFileSync(new URL("../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
-  it("runs no checks for a draft", () => {
+  it("runs no checks for a draft, unless somebody repeats the run", () => {
     const ci = gate.split("  ci:\n")[1].split("  ci-status:\n")[0];
-    assert.match(ci, /^ {4}if: .* && !github\.event\.pull_request\.draft \}\}$/m);
+    assert.match(
+      ci,
+      /^ {4}if: .* && \(!github\.event\.pull_request\.draft \|\| github\.run_attempt != '1'\) \}\}$/m,
+    );
   });
 
   it("runs the checks when the draft becomes ready", () => {
