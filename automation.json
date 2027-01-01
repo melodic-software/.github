@@ -27,9 +27,6 @@
         "enabled": true
       }
     },
-    "spec-verify": {
-      "mode": "off"
-    },
     "pull-request-merging": {
       "enabled": true
     }
