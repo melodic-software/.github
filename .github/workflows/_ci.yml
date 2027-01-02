@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Detect relevant jobs
         id: detect
-        uses: melodic-software/ci-workflows/.github/actions/detect-changes@main
+        uses: melodic-software/ci-workflows/.github/actions/detect-changes@v1
         with:
           merge-queue-selective-ci: ${{ vars.MERGE_QUEUE_SELECTIVE_CI_ENABLED }}
           filters: |
@@ -55,11 +55,11 @@ jobs:
       contents: read
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Validate issue-template chooser config
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
+        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@v1
         with:
           builtin-schema: vendor.github-issue-config
           files: .github/ISSUE_TEMPLATE/config.yml
@@ -75,11 +75,11 @@ jobs:
       contents: read
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@v1
         with:
           allow-preinstalled: "true"
       - parallel:
